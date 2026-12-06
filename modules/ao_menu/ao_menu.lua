@@ -3,7 +3,7 @@
 -- The stock client_entergame module stays loaded (hidden) so real
 -- account login can be wired to START GAME once the NA server is live.
 
-AO_VERSION = 'pre-alpha 0.0.1'
+AO_VERSION = 'pre-alpha 0.0.3'
 
 -- One entry for now. Fill host/port when the NA server is live.
 AO_SERVERS = {
@@ -43,6 +43,7 @@ function init()
 
     initCharList()
     initCreator()
+    initTestRoom()
 
     connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
     g_keyboard.bindKeyDown('Escape', onEscape)
@@ -51,6 +52,7 @@ end
 function terminate()
     disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
     g_keyboard.unbindKeyDown('Escape', onEscape)
+    terminateTestRoom()
     terminateCreator()
     terminateCharList()
     cancelAllTweens()
@@ -63,6 +65,7 @@ function showStart()
     hideStockUi()
     hideCharList()
     hideCreator()
+    hideTestRoom()
     startScreen:setOpacity(1)
     startScreen:show()
     startScreen:raise()
@@ -85,6 +88,7 @@ function onGameStart()
     hideStart()
     hideCharList()
     hideCreator()
+    hideTestRoom()
     closeServerSelect()
 end
 
@@ -94,6 +98,7 @@ end
 
 function onEscape()
     if serverWindow then closeServerSelect() return end
+    if isTestRoomVisible() then onTestRoomBack() return end
     if isCreatorVisible() then onCreatorBack() return end
     if isCharListVisible() then onCharListBack() end
 end

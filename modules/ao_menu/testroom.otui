@@ -1,0 +1,81 @@
+UIWidget
+  id: aoTestRoom
+  anchors.fill: parent
+  image-source: /images/ao/title-bg-dark
+  image-smooth: true
+  focusable: true
+
+  UIWidget
+    id: content
+    anchors.fill: parent
+    phantom: true
+
+    UIWidget
+      id: plaza
+      size: 704 704
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.verticalCenter: parent.verticalCenter
+      margin-top: 0
+      image-source: /images/ao/sprites/plaza_x2
+      phantom: true
+
+      UIWidget
+        id: shadow
+        size: 60 20
+        image-source: /images/ao/sprites/shadow_x2
+        anchors.top: parent.top
+        anchors.left: parent.left
+        phantom: true
+
+      UIWidget
+        id: hero
+        size: 128 128
+        image-source: /images/ao/sprites/strider_walk_x2
+        image-clip: 0 256 128 128
+        anchors.top: parent.top
+        anchors.left: parent.left
+        phantom: true
+
+    AoTitleLabel
+      id: heading
+      text: TEST ROOM
+      ttf-font-size: 24
+      anchors.top: parent.top
+      anchors.left: parent.left
+      margin-top: 28
+      margin-left: 40
+
+    UILabel
+      id: hint
+      text: 
+      color: #b6a891
+      ttf-font: Verdana
+      ttf-font-size: 13
+      text-auto-resize: true
+      phantom: true
+      anchors.top: heading.bottom
+      anchors.left: heading.left
+      margin-top: 10
+
+    UILabel
+      id: info
+      text: 
+      color: #8f857a
+      ttf-font: Verdana
+      ttf-font-size: 12
+      text-auto-resize: true
+      phantom: true
+      anchors.bottom: parent.bottom
+      anchors.left: parent.left
+      margin-left: 40
+      margin-bottom: 100
+
+    AoMenuButton
+      id: backButton
+      text: BACK
+      width: 200
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      margin-left: 40
+      margin-bottom: 26
+      @onClick: modules.ao_menu.onTestRoomBack()

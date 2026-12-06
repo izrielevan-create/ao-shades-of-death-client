@@ -23,19 +23,33 @@ CELL = 64                     # sprite cell edge (OTClient 64x64 sprite type)
 FRAMES = 8                    # frames per loop
 HEIGHT = 58                   # figure height inside the cell (room for 1px outline + 2px margin)
 NCOLORS = 38
-SS = 3                        # supersample: build the cell at SSx, snap to palette, then vote down to 1x
+SS = 4                        # supersample: build the cell at SSx, snap to palette, then vote down to 1x
 ACCENT = 0.1                  # how much brighter/saturated palette colors win a block vote (keeps thin gold + rune lines)
-SAT, CON, SHARP = 1.05, 1.15, 1.0
+SAT, CON, SHARP = 1.05, 1.1, 0.8
+FLAT, CLAHE, RIM = 10, 1.0, 1     # texture flattening (mean-shift strength), local contrast (CLAHE clip), rim light (0/1)
 OUTLINE = (12, 9, 16)         # near-black, not pure black
 # loop-period search windows in SECONDS (video fps varies by model)
 PERIOD_S = {"walk": (0.45, 1.5), "run": (0.3, 1.0), "idle": (1.0, 2.8), "attack": (0.5, 2.0)}
 # bright identity colors that median-cut tends to lose: always keep them in the palette
 PINNED = [(12, 9, 16), (96, 255, 80), (190, 255, 150), (60, 150, 50), (236, 200, 110), (120, 84, 40)]
+# Hand-built material ramps for the Strider (dark steel, gold trim, bronze/leather, skin, hair, bone, rune green).
+# Hand ramps beat k-means for pixel art: every shade has a job, so shapes read as materials instead of mud.
+# (name, weight in the block vote: thin trim and runes get >1 so they survive the downscale, colors dark -> light)
+STRIDER_RAMPS = [
+    ("outline", 1.0, [(12, 9, 16)]),
+    ("steel", 1.0, [(20, 21, 27), (33, 34, 43), (48, 50, 62), (68, 71, 86), (94, 98, 114), (132, 136, 150)]),
+    ("gold", 1.5, [(74, 48, 20), (118, 80, 30), (166, 118, 42), (212, 166, 66), (244, 210, 126)]),
+    ("leather", 0.8, [(40, 26, 18), (66, 44, 28), (98, 68, 42)]),
+    ("skin", 1.45, [(96, 58, 42), (146, 92, 64), (192, 130, 94)]),
+    ("hair", 1.4, [(36, 24, 18), (64, 42, 26)]),
+    ("bone", 1.3, [(142, 130, 104), (196, 184, 152), (234, 224, 194)]),
+    ("rune", 1.8, [(18, 72, 32), (42, 144, 52), (98, 232, 82), (196, 255, 156)]),
+]
 DIR_OTC = ["N", "E", "S", "W"]    # OTClient xPattern order: North=0, East=1, South=2, West=3
 
 
 # ---------------------------------------------------------------- video / keying
-def read_video(path, max_side=768):
+def read_video(path, max_side=1024):
     """Frames as uint8 RGB (T,H,W,3) scaled so the long side is <= max_side, plus fps."""
     p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                         "stream=width,height,r_frame_rate", "-of", "csv=p=0", str(path)],
@@ -129,18 +143,32 @@ def boost(img, sat=SAT, contrast=CON, sharp=SHARP):
     out = rgb.convert("RGBA"); out.putalpha(img.getchannel("A")); return out
 
 
+_LAB_CACHE = {}
+PAL_W = None
+DENOISE = 1                    # 0: drop pixels with no same-colored 4-neighbour; 1: also drop dead-end specks
+
+
+def to_lab(rgb_u8):
+    import cv2
+    return cv2.cvtColor(np.ascontiguousarray(rgb_u8.reshape(-1, 1, 3)).astype(np.uint8), cv2.COLOR_RGB2LAB).reshape(-1, 3).astype(np.float32)
+
+
 def palette_index(rgb, pal):
-    px = rgb.reshape(-1, 3).astype(np.float32)
-    d = ((px[:, None, :] - pal[None].astype(np.float32)) ** 2 * np.array([0.9, 1.2, 0.7], np.float32)).sum(-1)
+    key = pal.tobytes()
+    if key not in _LAB_CACHE:
+        _LAB_CACHE[key] = to_lab(pal)
+    d = ((to_lab(rgb)[:, None, :] - _LAB_CACHE[key][None]) ** 2 * np.array([1.0, 0.8, 0.8], np.float32)).sum(-1)
     return d.argmin(1).reshape(rgb.shape[:2])
 
 
-def vote_down(rgba, pal, k=SS, accent=ACCENT):
+def vote_down(rgba, pal, k=None, accent=None):
     """Snap at k-times resolution, then each output pixel takes the palette color most of its k*k block voted for
     (accent colors get a bonus so thin gold trim and green runes survive). Crisp, no averaged mud."""
+    k = SS if k is None else k; accent = ACCENT if accent is None else accent
     a = np.asarray(rgba); H, W = a.shape[0] // k, a.shape[1] // k; a = a[:H * k, :W * k]
     op = a[..., 3] >= 128; idx = palette_index(a[..., :3], pal); n = len(pal)
     pf = pal.astype(np.float32); w = 1 + accent * ((pf.max(1) - pf.min(1)) / (pf.max(1) + 1)) * (0.4 + pf.mean(1) / 255)
+    if PAL_W is not None and len(PAL_W) == len(pal): w = PAL_W
     counts = np.zeros((H, W, n), np.float32)
     for c in range(n):
         counts[..., c] = ((idx == c) & op).reshape(H, k, W, k).sum((1, 3)) * w[c]
@@ -156,7 +184,7 @@ def denoise(a):
     pad = np.pad(a, ((1, 1), (1, 1), (0, 0)), mode="edge")
     nb = [pad[:-2, 1:-1], pad[2:, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:]]
     same = sum((n == a).all(-1).astype(int) for n in nb)
-    lone = (a[..., 3] > 0) & (same == 0)
+    lone = (a[..., 3] > 0) & (same <= DENOISE)
     for y, x in zip(*np.where(lone)):
         cands = [tuple(n[y, x]) for n in nb if n[y, x, 3] > 0]
         if cands:
@@ -164,11 +192,40 @@ def denoise(a):
     return a
 
 
+def enhance(img, flat=None, clahe=None):
+    """Work on the full-resolution crop before it is shrunk: flatten fine armor texture (mean-shift keeps edges, drops the
+    crackle that turns into orange speckle) and lift local contrast so dark plates and heads keep their shapes."""
+    import cv2
+    flat = FLAT if flat is None else flat; clahe = CLAHE if clahe is None else clahe
+    a = np.asarray(img).copy()
+    rgb = np.ascontiguousarray(a[..., :3]); mask = a[..., 3] >= 128
+    if flat:
+        bg = rgb.copy(); bg[~mask] = rgb[mask].mean(0).astype(np.uint8) if mask.any() else 0
+        rgb = cv2.pyrMeanShiftFiltering(bg, sp=flat, sr=flat * 2.2)
+    if clahe:
+        lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+        lab[..., 0] = cv2.createCLAHE(clipLimit=clahe, tileGridSize=(6, 6)).apply(lab[..., 0])
+        rgb = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+    a[..., :3] = rgb
+    return Image.fromarray(a)
+
+
+def rim_light(img, pal, amount=38):
+    """1px highlight on the top/left silhouette edge (light from upper left): re-reads head and shoulders on dark armor."""
+    a = np.asarray(img).copy(); op = a[..., 3] > 0
+    up = np.zeros_like(op); up[1:] = ~op[:-1]; left = np.zeros_like(op); left[:, 1:] = ~op[:, :-1]
+    edge = op & (up | left)
+    rgb = a[..., :3].astype(np.int16); lit = np.clip(rgb + np.array([amount, amount * 0.9, amount * 0.6]), 0, 255).astype(np.uint8)
+    idx = palette_index(lit, pal); a[edge, :3] = pal[idx][edge]
+    return Image.fromarray(a)
+
+
 def to_cell(frame_rgba, box, scale, cell, height, pal, sat=SAT, con=CON, sharp=SHARP):
     """Crop with the clip's shared box, area-average to SSx the sprite grid, vote down to the sprite grid."""
     x0, y0, x1, y1 = box
     crop = Image.fromarray(frame_rgba).crop((int(x0), int(y0), int(x1), int(y1)))
     size = (max(1, round(crop.width * scale * SS)), max(1, round(crop.height * scale * SS)))
+    crop = enhance(crop)
     sm = boost(premult_resize(crop, size), sat, con, sharp)
     big = Image.new("RGBA", (cell * SS, cell * SS), (0, 0, 0, 0))
     big.alpha_composite(sm, ((cell * SS - sm.width) // 2, cell * SS - 2 * SS - sm.height))
@@ -195,12 +252,13 @@ def despeckle(img):
 
 
 # ---------------------------------------------------------------- palette
-def figure_from_still(path, height=HEIGHT, k=SS):
+def figure_from_still(path, height=HEIGHT, k=None):
+    k = SS if k is None else k
     rgb = np.asarray(Image.open(path).convert("RGB"))
     rgba = clean_alpha(key_rgba(rgb)); box = bbox(rgba)
     crop = Image.fromarray(rgba).crop(box)
     scale = height * k / crop.height
-    return boost(premult_resize(crop, (round(crop.width * scale), height * k)))
+    return boost(premult_resize(enhance(crop), (round(crop.width * scale), height * k)))
 
 
 def build_palette(stills, n=NCOLORS, height=HEIGHT, pinned=PINNED):
@@ -229,7 +287,22 @@ def build_palette(stills, n=NCOLORS, height=HEIGHT, pinned=PINNED):
 
 
 def load_palette(path):
-    return np.array(json.loads(Path(path).read_text())["colors"], np.uint8)
+    global PAL_W
+    d = json.loads(Path(path).read_text())
+    PAL_W = np.array(d["weights"], np.float32) if "weights" in d else None
+    return np.array(d["colors"], np.uint8)
+
+
+def cmd_ramps(a):
+    cols, ws = [], []
+    for name, w, ramp in STRIDER_RAMPS:
+        for c in ramp:
+            cols.append(list(c)); ws.append(w)
+    Path(a.out).write_text(json.dumps({"colors": cols, "weights": ws, "outline": list(OUTLINE), "n": len(cols),
+                                       "ramps": {n: r for n, _, r in STRIDER_RAMPS}}, indent=1))
+    sw = Image.new("RGB", (len(cols) * 16, 16))
+    for i, c in enumerate(cols): sw.paste(tuple(c), (i * 16, 0, i * 16 + 16, 16))
+    sw.save(Path(a.out).with_suffix(".png")); print(len(cols), "ramp colors ->", a.out)
 
 
 # ---------------------------------------------------------------- commands
@@ -243,6 +316,8 @@ def cmd_keyprep(a):
 
 
 def cmd_palette(a):
+    global FLAT, CLAHE
+    FLAT, CLAHE = a.flat, a.clahe
     pal = build_palette(a.stills, a.colors, a.height)
     Path(a.out).write_text(json.dumps({"colors": pal.tolist(), "outline": list(OUTLINE), "n": len(pal)}, indent=1))
     sw = Image.new("RGB", (len(pal) * 16, 16))
@@ -272,13 +347,20 @@ def process_clip(path, cycle, pal, a):
         pad = np.zeros((h + int(side) * 2, w + int(side) * 2, 4), np.uint8); pad[int(side):int(side) + h, int(side):int(side) + w] = fr
         b = tuple(v + int(side) for v in box)
         c = despeckle(to_cell(pad, b, scale, a.cell, a.height, pal, a.sat, a.con, a.sharp))
+        if RIM: c = rim_light(c, pal)
         cells.append(add_outline(c))
+    # frame 0 doubles as the standing pose: rotate the loop so it starts on the most neutral frame (closest to the mean silhouette)
+    al = np.stack([np.asarray(c)[..., 3] > 0 for c in cells]).astype(np.float32)
+    k0 = int(np.abs(al - al.mean(0)).sum((1, 2)).argmin())
+    cells = cells[k0:] + cells[:k0]; idx = idx[k0:] + idx[:k0]
     info = {"fps_src": fps, "loop_start": s, "loop_len": p, "seam": round(seam, 3), "motion": round(motion, 3),
             "seam_over_motion": round(score, 3), "frames_picked": idx, "scale": round(scale, 4)}
     return cells, info
 
 
 def cmd_build(a):
+    global FLAT, CLAHE, RIM, SS, DENOISE
+    FLAT, CLAHE, RIM, SS, DENOISE = a.flat, a.clahe, a.rim, a.ss, a.denoise
     clips = Path(a.clips); out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     pal = load_palette(a.palette); meta = {}
     for cycle in a.cycles:
@@ -305,7 +387,7 @@ def cmd_build(a):
             bgim[0].save(out / f"{a.hero}_{cycle}_{d}.gif", save_all=True, append_images=bgim[1:], duration=int(1000 / a.fps), loop=0)
         print(cycle, {d: (infos[d].get("seam_over_motion", "mirror")) for d in infos})
     meta.update({"hero": a.hero, "palette_colors": len(pal), "cell": a.cell, "figure_height": a.height})
-    (out / "meta.json").write_text(json.dumps(meta, indent=1, default=int))
+    (out / "meta.json").write_text(json.dumps(meta, indent=1, default=float))
 
 
 # ---------------------------------------------------------------- preview (starter-map tile, walking)
@@ -343,7 +425,13 @@ def cmd_preview(a):
                 if 0 <= x < ground.width and 0 <= y < ground.height: ground.putpixel((x, y), (60, 150, 50, 255) if r > 7 else (40, 100, 40, 255))
     # path: a rectangle around the temple, S then E then N then W (W = mirrored E)
     path = [("S", 2), ("E", 3), ("N", 2), ("W", 3)]
-    start = [3, 2]; tile_frames = 20                       # render frames per tile
+    cycle_s = 1.1                                           # one gait cycle = two steps = two tiles
+    mp = Path(a.sheet).with_name("meta.json")
+    if mp.exists():
+        cl = json.loads(mp.read_text())["walk"]["clips"]
+        cycle_s = float(np.mean([cl[d]["loop_len"] / cl[d]["fps_src"] for d in ("S", "N", "E") if d in cl]))
+    RF = 30; tile_frames = max(6, round(RF * cycle_s / 2)); start = [3, 2]
+    gframe = 0
     frames = []; x, y = start; shadow = Image.new("RGBA", (30, 10), (0, 0, 0, 0))
     for yy in range(10):
         for xx in range(30):
@@ -353,7 +441,7 @@ def cmd_preview(a):
         for step in range(n):
             for i in range(tile_frames):
                 t = i / tile_frames; px = (x + dx * t) * 32 + 16; py = (y + dy * t) * 32 + 30
-                k = int(t * fr) % fr
+                k = int(gframe / (RF * cycle_s) * fr) % fr; gframe += 1
                 f = ground.copy(); f.alpha_composite(shadow, (int(px) - 15, int(py) - 6))
                 f.alpha_composite(spr(d, k), (int(round(px)) - cell // 2, int(round(py)) - cell))
                 frames.append(f)
@@ -377,6 +465,39 @@ def cmd_preview(a):
     faces[0].save(out / "strider_4_directions.gif", save_all=True, append_images=faces[1:], duration=a.dur, loop=0)
     print("preview ->", out)
 
+
+
+def cmd_testroom_assets(a):
+    """Assets for the in-client test room: sheet and 11x11 plaza (the starter map) pre-scaled 2x, nearest-neighbor."""
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    sheet = Image.open(a.sheet).convert("RGBA")
+    sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST).save(out / "strider_walk_x2.png")
+    N = 11
+    plaza = Image.new("RGBA", (N * 32, N * 32))
+    for ty in range(N):
+        for tx in range(N):
+            plaza.alpha_composite(flagstone_tile(seed=(tx * 7 + ty * 13) % 5), (tx * 32, ty * 32))
+    cx = cy = 5 * 32 + 16                                                   # temple tile = plaza center
+    for r in range(11, 3, -3):
+        for ang in range(0, 360, 4):
+            x = int(cx + r * math.cos(math.radians(ang))); y = int(cy + r * 0.7 * math.sin(math.radians(ang)))
+            plaza.putpixel((x, y), (60, 150, 50, 255) if r > 7 else (40, 100, 40, 255))
+    for i in range(3):                                                      # worn edge so the plaza reads as an island
+        for k in range(plaza.width):
+            for (x, y) in ((k, i), (k, plaza.height - 1 - i), (i, k), (plaza.width - 1 - i, k)):
+                c = plaza.getpixel((x, y)); plaza.putpixel((x, y), (c[0] * 6 // 10, c[1] * 6 // 10, c[2] * 6 // 10, 255))
+    plaza.resize((plaza.width * 2, plaza.height * 2), Image.NEAREST).save(out / "plaza_x2.png")
+    sh = Image.new("RGBA", (60, 20), (0, 0, 0, 0))
+    for yy in range(20):
+        for xx in range(60):
+            d = ((xx - 29.5) / 30) ** 2 + ((yy - 9.5) / 10) ** 2
+            if d <= 1: sh.putpixel((xx, yy), (0, 0, 0, 120 if d < 0.55 else 70))
+    sh.save(out / "shadow_x2.png")
+    meta = json.loads((Path(a.sheet).with_name("meta.json")).read_text())["walk"]["clips"]
+    cycle_ms = int(1000 * float(np.mean([meta[d]["loop_len"] / meta[d]["fps_src"] for d in ("S", "N", "E")])))
+    lua = ("-- generated by tools/ao/sprites/ao_sprites.py testroom-assets; do not edit\n"
+           "AO_STRIDER = { cell = %d, frames = %d, cycle_ms = %d, rows = { N = 0, E = 1, S = 2, W = 3 } }\n" % (a.cell * 2, a.frames, cycle_ms))
+    Path(a.lua).write_text(lua); print("test room assets ->", out, "cycle_ms", cycle_ms)
 
 # ---------------------------------------------------------------- fake clips for testing (no video model)
 def cmd_fakeclips(a):
@@ -422,17 +543,20 @@ def cmd_fakeclips(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
+    r = sp.add_parser("ramps"); r.add_argument("--out", required=True); r.set_defaults(fn=cmd_ramps)
     k = sp.add_parser("keyprep"); k.add_argument("still"); k.add_argument("out"); k.set_defaults(fn=cmd_keyprep)
     p = sp.add_parser("palette"); p.add_argument("--stills", nargs="+", required=True); p.add_argument("--out", required=True)
-    p.add_argument("--colors", type=int, default=NCOLORS); p.add_argument("--height", type=int, default=HEIGHT); p.set_defaults(fn=cmd_palette)
+    p.add_argument("--colors", type=int, default=NCOLORS); p.add_argument("--flat", type=int, default=FLAT); p.add_argument("--clahe", type=float, default=CLAHE); p.add_argument("--height", type=int, default=HEIGHT); p.set_defaults(fn=cmd_palette)
     b = sp.add_parser("build"); b.add_argument("--clips", required=True); b.add_argument("--out", required=True)
     b.add_argument("--palette", required=True); b.add_argument("--hero", default="strider")
     b.add_argument("--cycles", nargs="+", default=["walk"]); b.add_argument("--cell", type=int, default=CELL)
     b.add_argument("--height", type=int, default=HEIGHT); b.add_argument("--frames", type=int, default=FRAMES)
-    b.add_argument("--sat", type=float, default=SAT); b.add_argument("--con", type=float, default=CON); b.add_argument("--sharp", type=float, default=SHARP); b.add_argument("--fps", type=int, default=10); b.set_defaults(fn=cmd_build)
+    b.add_argument("--sat", type=float, default=SAT); b.add_argument("--con", type=float, default=CON); b.add_argument("--sharp", type=float, default=SHARP); b.add_argument("--flat", type=int, default=FLAT); b.add_argument("--clahe", type=float, default=CLAHE); b.add_argument("--rim", type=int, default=RIM); b.add_argument("--ss", type=int, default=SS); b.add_argument("--denoise", type=int, default=DENOISE); b.add_argument("--fps", type=int, default=10); b.set_defaults(fn=cmd_build)
     v = sp.add_parser("preview"); v.add_argument("--sheet", required=True); v.add_argument("--out", required=True)
     v.add_argument("--cell", type=int, default=CELL); v.add_argument("--frames", type=int, default=FRAMES)
     v.add_argument("--zoom", type=int, default=3); v.add_argument("--dur", type=int, default=110); v.set_defaults(fn=cmd_preview)
+    t = sp.add_parser("testroom-assets"); t.add_argument("--sheet", required=True); t.add_argument("--out", required=True); t.add_argument("--lua", required=True)
+    t.add_argument("--cell", type=int, default=CELL); t.add_argument("--frames", type=int, default=FRAMES); t.set_defaults(fn=cmd_testroom_assets)
     f = sp.add_parser("fakeclips"); f.add_argument("--stills", type=Path, required=True); f.add_argument("--out", required=True); f.set_defaults(fn=cmd_fakeclips)
     a = ap.parse_args(); a.fn(a)
 
