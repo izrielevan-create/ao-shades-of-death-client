@@ -65,13 +65,19 @@ function startup()
     end
 
     -- Show entergame
-    if errmsg or errtitle then
-        local msgbox = displayErrorBox(errtitle, errmsg)
-        msgbox.onOk = function()
+    -- Ao: Shades of Death: show our start screen instead of the stock login window.
+    local function showFirstScreen()
+        if modules.ao_menu and modules.ao_menu.showStart then
+            modules.ao_menu.showStart()
+        else
             EnterGame.firstShow()
         end
+    end
+    if errmsg or errtitle then
+        local msgbox = displayErrorBox(errtitle, errmsg)
+        msgbox.onOk = showFirstScreen
     else
-        EnterGame.firstShow()
+        showFirstScreen()
     end
     if g_app.hasUpdater() and g_sounds then
         g_sounds.setAudioEnabled(g_settings.getBoolean('enableAudio', true))

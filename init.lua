@@ -8,8 +8,10 @@ Services = {
     --websites = "http://localhost/?subtopic=accountmanagement", --./client_entergame "Forgot password and/or email"
     --createAccount = "http://localhost/clientcreateaccount.php", --./client_entergame -- createAccount.lua
     --getCoinsUrl = "http://localhost/?subtopic=shop&step=terms", --./game_market
+    -- Ao: Shades of Death: OFF. Upstream can auto-download the official Tibia
+    -- client assets; Ao ships only original art, so this must stay disabled.
     clientAssets = {
-        enabled = true,
+        enabled = false,
         repository = "dudantas/tibia-client",
         installSounds = true,
         strictManifestSha256 = true,
@@ -25,7 +27,7 @@ Services = {
 
 --- Enables or disables the entire server configuration block.
 -- Set to `false` to disable all configuration below.
-local ENABLE_SERVERS = true
+local ENABLE_SERVERS = false -- Ao: the NA server is not live yet (see modules/ao_menu/ao_menu.lua AO_SERVERS)
 
 ---
 -- @module Servers_init
@@ -97,9 +99,9 @@ if ENABLE_SERVERS then
     }
 end
 
-g_app.setName("OTClient - Redemption");
-g_app.setCompactName("otclient");
-g_app.setOrganizationName("otcr");
+g_app.setName("Ao: Shades of Death");
+g_app.setCompactName("ao-client");
+g_app.setOrganizationName("ao-shades-of-death");
 
 g_app.hasUpdater = function()
     return (Services.updater and Services.updater ~= "" and g_modules.getModule("updater"))

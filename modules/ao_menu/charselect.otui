@@ -1,0 +1,144 @@
+AoClassCard < UIWidget
+  size: 260 340
+  focusable: false
+
+  UIWidget
+    id: glow
+    anchors.fill: parent
+    image-source: /images/ao/ui/glow-frame
+    image-smooth: true
+    phantom: true
+
+  UIWidget
+    id: portrait
+    anchors.fill: parent
+    margin: 20
+    image-smooth: true
+    phantom: true
+
+  UIWidget
+    id: frame
+    anchors.fill: parent
+    image-source: /images/ao/ui/card-frame
+    image-smooth: true
+    phantom: true
+
+  UILabel
+    id: plate
+    anchors.bottom: parent.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-bottom: 26
+    color: #d8ccb6
+    ttf-font: cinzel
+    ttf-font-size: 16
+    ttf-stroke: 2 black
+    text-auto-resize: true
+    phantom: true
+
+AoClassIcon < UIWidget
+  size: 72 72
+  focusable: false
+
+  UIWidget
+    id: face
+    anchors.fill: parent
+    margin: 8
+    image-smooth: true
+    phantom: true
+
+  UIWidget
+    id: ring
+    anchors.fill: parent
+    image-source: /images/ao/ui/ring-dim
+    image-smooth: true
+    phantom: true
+
+UIWidget
+  id: aoCharSelect
+  anchors.fill: parent
+  image-source: /images/ao/title-bg-dark
+  image-smooth: true
+  focusable: true
+
+  AoTitleLabel
+    id: heading
+    text: CHOOSE YOUR CLASS
+    ttf-font-size: 26
+    anchors.top: parent.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 18
+
+  Panel
+    id: cards
+    width: 1088
+    height: 340
+    anchors.top: heading.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 12
+    layout:
+      type: horizontalBox
+      spacing: 16
+
+  Panel
+    id: icons
+    width: 360
+    height: 72
+    anchors.top: cards.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 8
+    layout:
+      type: horizontalBox
+      spacing: 24
+
+  AoTitleLabel
+    id: className
+    ttf-font-size: 34
+    color: #ffd98a
+    anchors.top: icons.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 6
+
+  UILabel
+    id: classDesc
+    color: #e6dccb
+    ttf-font: cinzel
+    ttf-font-size: 17
+    ttf-stroke: 1 black
+    text-align: center
+    text-auto-resize: true
+    phantom: true
+    anchors.top: className.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 2
+
+  AoMenuButton
+    id: backButton
+    text: BACK
+    width: 200
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    margin-left: 40
+    margin-bottom: 26
+    @onClick: modules.ao_menu.onCharBack()
+
+  AoMenuButton
+    id: confirmButton
+    text: CONFIRM
+    width: 200
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-right: 40
+    margin-bottom: 26
+    @onClick: modules.ao_menu.onCharConfirm()
+
+  UILabel
+    id: keysHint
+    text: Left / Right to switch   Enter to confirm   Esc to go back
+    color: #8f857a
+    ttf-font: cinzel
+    ttf-font-size: 12
+    text-auto-resize: true
+    phantom: true
+    anchors.bottom: parent.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-bottom: 40

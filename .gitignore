@@ -335,3 +335,12 @@ android/build/
 luajit-src/
 CMakeUserPresets.json
 **/.canary-shared-cache/
+
+# Ao: Shades of Death
+.env
+.env.*
+*.pem.key
+*.secret
+/otclient
+/ao-client
+*.log

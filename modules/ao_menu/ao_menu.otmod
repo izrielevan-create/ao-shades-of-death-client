@@ -1,0 +1,10 @@
+Module
+  name: ao_menu
+  description: Ao - Shades of Death front menus (start screen, server select, character select)
+  author: Ao: Shades of Death
+  website: https://github.com/izrielevan-create/ao-shades-of-death-client
+  sandboxed: true
+  scripts: [ ao_menu, charselect ]
+  dependencies: [ client_options, client_entergame ]
+  @onLoad: init()
+  @onUnload: terminate()

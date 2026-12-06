@@ -1,0 +1,31 @@
+MainWindow
+  id: aoServerWindow
+  !text: tr('Server Select')
+  size: 360 220
+  @onEscape: modules.ao_menu.closeServerSelect()
+
+  TextList
+    id: serverList
+    anchors.top: parent.top
+    anchors.left: parent.left
+    anchors.right: parent.right
+    height: 110
+    focusable: false
+
+  Label
+    id: serverHint
+    text: Launch connects to the NA server. Not live yet.
+    anchors.top: serverList.bottom
+    anchors.left: parent.left
+    anchors.right: parent.right
+    margin-top: 8
+    text-wrap: true
+    text-auto-resize: true
+
+  Button
+    id: closeButton
+    !text: tr('Close')
+    width: 64
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    @onClick: modules.ao_menu.closeServerSelect()

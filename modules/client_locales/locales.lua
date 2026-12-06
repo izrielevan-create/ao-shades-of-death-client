@@ -76,11 +76,13 @@ function init()
         pdebug('Using configured locale: ' .. userLocaleName)
     else
         setLocale(defaultLocaleName)
-        if g_app.hasUpdater() then
+        -- Ao: Shades of Death launches English-only; skip the first-run language picker.
+        g_settings.set('locale', defaultLocaleName)
+        if false and g_app.hasUpdater() then
             connect(g_app, {
                 onUpdateFinished = createWindow,
             })
-        else
+        elseif false then
             connect(g_app, {
                 onRun = createWindow,
             })

@@ -1,0 +1,106 @@
+UIWidget
+  id: aoStartScreen
+  anchors.fill: parent
+  image-source: /images/ao/18b-title-bg-clean
+  image-smooth: true
+  focusable: true
+
+  AoTitleLabel
+    id: titleTop
+    text: AO
+    ttf-font-size: 72
+    anchors.top: parent.top
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: 28
+
+  AoTitleLabel
+    id: titleSub
+    text: SHADES OF DEATH
+    ttf-font-size: 30
+    color: #d9c49a
+    anchors.top: titleTop.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-top: -6
+
+  UIWidget
+    id: menuShade
+    image-source: /images/ao/ui/shade-bottom
+    image-smooth: true
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    height: 430
+    phantom: true
+
+  Panel
+    id: buttons
+    width: 320
+    height: 344
+    anchors.bottom: parent.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-bottom: 36
+    layout:
+      type: verticalBox
+      spacing: 10
+
+    AoMenuButton
+      id: startButton
+      text: START GAME
+      @onClick: modules.ao_menu.onStartGame()
+
+    AoMenuButton
+      id: serverButton
+      text: SERVER SELECT
+      @onClick: modules.ao_menu.onServerSelect()
+
+    AoMenuButton
+      id: offlineButton
+      text: OFFLINE MODE
+      enabled: false
+      !tooltip: tr('Coming later')
+
+    AoMenuButton
+      id: optionsButton
+      text: OPTIONS
+      @onClick: modules.ao_menu.onOptions()
+
+    AoMenuButton
+      id: quitButton
+      text: QUIT
+      @onClick: modules.ao_menu.onQuit()
+
+  UILabel
+    id: offlineNote
+    text: Coming later
+    color: #a99c88
+    ttf-font: cinzel
+    ttf-font-size: 12
+    text-auto-resize: true
+    phantom: true
+    anchors.verticalCenter: buttons.verticalCenter
+    anchors.left: buttons.right
+    margin-left: 10
+
+  UILabel
+    id: serverLabel
+    color: #bfb39d
+    ttf-font: cinzel
+    ttf-font-size: 12
+    text-auto-resize: true
+    phantom: true
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    margin-left: 14
+    margin-bottom: 10
+
+  UILabel
+    id: versionLabel
+    color: #8f857a
+    ttf-font: cinzel
+    ttf-font-size: 12
+    text-auto-resize: true
+    phantom: true
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-right: 14
+    margin-bottom: 10
