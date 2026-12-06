@@ -17,6 +17,96 @@ local walkStart = nil
 local tickEvent = nil
 local fromScreen = nil
 
+-- ---------------------------------------------------------------- VFX (Pixel VFX Codex sheets, see tools/ao/vfx)
+-- Keys: F fireball, Space slash, H heal, V shield, G burning ground. Sheets are x2 PNGs with a frame grid.
+local tileFeet
+local effects = {}                 -- active: { w, d, start, x, y, layer, follow, onEnd }
+local prevKey = {}
+local CAST_KEYS = { F = 'fireball', Space = 'slash', H = 'heal', V = 'shield', G = 'ground' }
+local FIREBALL_SPEED = 440         -- plaza pixels (2x) per second, about 7 tiles/s
+local DIRV = { N = { 0, -1 }, S = { 0, 1 }, W = { -1, 0 }, E = { 1, 0 } }
+local heroX, heroY = 0, 0          -- last feet position
+
+local function spawnFx(key, x, y, opts)
+    -- x, y: where the sheet's anchor lands in plaza pixels
+    local d = AO_VFX[key]
+    local w = g_ui.createWidget('UIWidget', plaza)
+    w:setSize({ width = d.cell[1], height = d.cell[2] })
+    w:setImageSource('/images/ao/vfx/' .. key .. '_x2')
+    w:setImageClip(string.format('0 0 %d %d', d.cell[1], d.cell[2]))
+    w:setPhantom(true)
+    w:addAnchor(AnchorTop, 'parent', AnchorTop)
+    w:addAnchor(AnchorLeft, 'parent', AnchorLeft)
+    if opts and opts.under then w:lower() end
+    local e = { w = w, d = d, key = key, start = g_clock.millis(), x = x, y = y }
+    if opts then for k, v in pairs(opts) do e[k] = v end end
+    table.insert(effects, e)
+    return e
+end
+
+local function drawFx(e, now)
+    local d = e.d
+    local f = math.floor((now - e.start) * d.fps / 1000)
+    if f >= d.frames then
+        if d.loop and not e.finished then f = f % d.frames else return false end
+    end
+    local col, row = f % d.cols, math.floor(f / d.cols)
+    e.w:setImageClip(string.format('%d %d %d %d', col * d.cell[1], row * d.cell[2], d.cell[1], d.cell[2]))
+    e.w:setMarginLeft(math.floor(e.x - d.anchor[1]))
+    e.w:setMarginTop(math.floor(e.y - d.anchor[2]))
+    return true
+end
+
+local function tickFx(now)
+    local keep = {}
+    for _, e in ipairs(effects) do
+        if e.follow then e.x, e.y = heroX, heroY end
+        if e.kind == 'fireball' then
+            local dt = (now - e.start) / 1000
+            e.x = e.x0 + e.dx * FIREBALL_SPEED * dt
+            e.y = e.y0 + e.dy * FIREBALL_SPEED * dt
+            local lim = N * TILE
+            if dt > 1.2 or e.x < 24 or e.x > lim - 24 or e.y < 80 or e.y > lim - 10 then
+                e.w:destroy()
+                spawnFx('fireball_hit', math.max(24, math.min(lim - 24, e.x)), math.max(80, math.min(lim - 10, e.y)))
+                e = nil
+            end
+        end
+        if e then
+            if drawFx(e, now) then table.insert(keep, e) else e.w:destroy() end
+        end
+    end
+    effects = keep
+end
+
+local function cast(name)
+    local px, py = heroX, heroY
+    local dv = DIRV[facing]
+    if name == 'fireball' then
+        -- leaves the hand: chest height, a little out in front
+        local x0, y0 = px + dv[1] * 52, py - 66 + dv[2] * 30
+        local e = spawnFx('fireball_fly_' .. facing, x0, y0, { kind = 'fireball', x0 = x0, y0 = y0, dx = dv[1], dy = dv[2] })
+    elseif name == 'slash' then
+        spawnFx('slash_' .. facing, px, py, { follow = true })
+    elseif name == 'heal' then
+        spawnFx('heal', px, py, { follow = true, under = true })
+    elseif name == 'shield' then
+        spawnFx('shield', px, py, { follow = true })
+    elseif name == 'ground' then
+        local gx = math.max(1, math.min(N - 2, tx + dv[1] * 2)); local gy = math.max(1, math.min(N - 2, ty + dv[2] * 2))
+        local fx, fy = tileFeet(gx, gy)
+        spawnFx('burning_ground', fx, fy - 6, { under = true })
+    end
+end
+
+local function pollCasts()
+    for k, name in pairs(CAST_KEYS) do
+        local down = g_keyboard.isKeyPressed(k)
+        if down and not prevKey[k] then cast(name) end
+        prevKey[k] = down
+    end
+end
+
 local KEYS = {
     N = { 'Up', 'W' }, S = { 'Down', 'S' }, W = { 'Left', 'A' }, E = { 'Right', 'D' },
 }
@@ -33,6 +123,7 @@ local function readDirection()
 end
 
 local function place(px, py, frame)
+    heroX, heroY = px, py
     -- px, py: feet position in plaza pixels (2x)
     hero:setMarginLeft(math.floor(px - CELL / 2))
     hero:setMarginTop(math.floor(py - CELL))
@@ -42,7 +133,7 @@ local function place(px, py, frame)
     hero:setImageClip(string.format('%d %d %d %d', frame * CELL, row * CELL, CELL, CELL))
 end
 
-local function tileFeet(x, y)
+tileFeet = function(x, y)
     return x * TILE + TILE / 2, y * TILE + 60
 end
 
@@ -89,6 +180,8 @@ local function tick()
         px, py = tileFeet(tx, ty)
         place(px, py, 0)                                -- idle = first frame (the neutral standing pose)
     end
+    pollCasts()
+    tickFx(now)
 end
 
 function initTestRoom()
@@ -97,7 +190,7 @@ function initTestRoom()
     plaza = room:getChildById('content'):getChildById('plaza')
     hero = plaza:getChildById('hero')
     shadow = plaza:getChildById('shadow')
-    room:getChildById('content'):getChildById('hint'):setText('Arrow keys or WASD to walk.\nHe idles when you stop.\nEsc to go back.')
+    room:getChildById('content'):getChildById('hint'):setText('Arrow keys or WASD to walk.\nF fireball   Space slash   H heal\nV shield   G burning ground\nEsc to go back.')
     attachHoverGlowsIn(room)
 end
 
@@ -109,6 +202,8 @@ end
 function showTestRoom(from)
     fromScreen = from
     tx, ty, facing, moving, walkStart = 5, 5, 'S', nil, nil
+    for _, e in ipairs(effects) do e.w:destroy() end
+    effects = {}
     tick()
     switchScreen(from, room)
     if tickEvent then removeEvent(tickEvent) end
