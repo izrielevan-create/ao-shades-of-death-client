@@ -17,14 +17,88 @@ AoMenuButton < UIButton
     image-clip: 0 56 320 56
     text-offset: 1 3
 
+  $on:
+    image-clip: 0 56 320 56
+    color: #ffd98a
+
   $disabled:
     image-clip: 0 112 320 56
     color: #8a8178
+
+  UIWidget
+    id: hoverGlow
+    image-source: /images/ao/ui/edge-glow
+    image-smooth: true
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.bottom: parent.bottom
+    margin-bottom: -10
+    height: 24
+    opacity: 0
+    phantom: true
+
+AoToggleButton < AoMenuButton
+  size: 98 34
+  ttf-font-size: 13
+
+AoArrowButton < AoMenuButton
+  size: 30 28
+  ttf-font-size: 14
+  text-offset: 0 1
 
 AoTitleLabel < UILabel
   color: #f1dfb6
   ttf-font: cinzel
   ttf-stroke: 2 black
   text-auto-resize: true
+  text-align: center
+  phantom: true
+
+AoSectionLabel < UILabel
+  color: #c9a96a
+  ttf-font: cinzel
+  ttf-font-size: 13
+  text-auto-resize: true
+  phantom: true
+
+AoBodyText < UILabel
+  color: #e2d8c6
+  ttf-font: Verdana
+  ttf-font-size: 13
+  text-wrap: true
+  text-auto-resize: true
+  phantom: true
+
+AoPanel < UIWidget
+  image-source: /images/ao/ui/panel
+  image-border: 10
+  phantom: false
+
+AoSwatch < UIWidget
+  size: 30 24
+  border-width: 1
+  border-color: #3a332c
+  focusable: false
+
+AoTextEdit < UITextEdit
+  height: 32
+  background-color: #0b090dcc
+  border-width: 1
+  border-color: #8a6a3a
+  color: #f3e6cc
+  ttf-font: Verdana
+  ttf-font-size: 15
+  text-offset: 6 6
+  padding: 6
+  max-length: 20
+
+  $focus:
+    border-color: #f0c070
+
+AoValueLabel < UILabel
+  height: 20
+  color: #f1e4c8
+  ttf-font: cinzel
+  ttf-font-size: 14
   text-align: center
   phantom: true

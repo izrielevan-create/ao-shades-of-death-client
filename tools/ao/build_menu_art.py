@@ -109,3 +109,35 @@ for y in range(256):
         p.putpixel((x, y), (6, 4, 8, a))
 p.save(os.path.join(UI, "shade-bottom.png"))
 print("menu art written to", OUT)
+
+
+# ---- character list / creator UI pieces ----
+# translucent panel (9-slice, border 10)
+pw, ph = 64, 64
+panel = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+ImageDraw.Draw(panel).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=8, fill=(10, 8, 12, 200), outline=(110, 86, 50, 230), width=1)
+panel.save(os.path.join(UI, "panel.png"))
+
+# soft gold edge glow drawn along the bottom of a hovered button
+eg = Image.new("RGBA", (320, 24), (0, 0, 0, 0))
+ImageDraw.Draw(eg).rounded_rectangle((30, 9, 290, 14), radius=3, fill=GOLD + (255,))
+eg = eg.filter(ImageFilter.GaussianBlur(4))
+eg = Image.alpha_composite(eg, eg)
+eg.save(os.path.join(UI, "edge-glow.png"))
+
+# soft full-card hover glow (fainter than the selected glow frame)
+hg = Image.new("RGBA", (300, 400), (0, 0, 0, 0))
+ImageDraw.Draw(hg).rounded_rectangle((18, 18, 281, 381), radius=10, outline=(255, 214, 140, 255), width=6)
+hg = hg.filter(ImageFilter.GaussianBlur(8))
+hg.save(os.path.join(UI, "hover-glow.png"))
+
+# character row background: 2 states stacked (normal / selected), 640x68 each
+row = Image.new("RGBA", (640, 136), (0, 0, 0, 0))
+d = ImageDraw.Draw(row)
+d.rounded_rectangle((0, 0, 639, 67), radius=6, fill=(12, 10, 14, 205), outline=(80, 70, 60, 230), width=1)
+d.rounded_rectangle((0, 68, 639, 135), radius=6, fill=(38, 24, 14, 225), outline=(240, 190, 100, 255), width=2)
+row.save(os.path.join(UI, "row.png"))
+
+# white flash (stretched full screen, tinted in the OTUI)
+Image.new("RGBA", (8, 8), (255, 244, 220, 255)).save(os.path.join(UI, "flash.png"))
+print("creator UI pieces written")

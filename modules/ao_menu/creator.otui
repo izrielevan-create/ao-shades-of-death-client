@@ -1,0 +1,317 @@
+AoClassCardSmall < UIWidget
+  size: 122 176
+  focusable: false
+
+  UIWidget
+    id: glow
+    anchors.fill: parent
+    image-source: /images/ao/ui/glow-frame
+    image-smooth: true
+    phantom: true
+
+  UIWidget
+    id: hoverGlow
+    anchors.fill: parent
+    image-source: /images/ao/ui/hover-glow
+    image-smooth: true
+    opacity: 0
+    phantom: true
+
+  UIWidget
+    id: portrait
+    anchors.fill: parent
+    margin: 10
+    image-smooth: true
+    phantom: true
+
+  UIWidget
+    id: frame
+    anchors.fill: parent
+    image-source: /images/ao/ui/card-frame
+    image-smooth: true
+    phantom: true
+
+  UILabel
+    id: plate
+    anchors.bottom: parent.bottom
+    anchors.horizontalCenter: parent.horizontalCenter
+    margin-bottom: 14
+    color: #d8ccb6
+    ttf-font: cinzel
+    ttf-font-size: 13
+    ttf-stroke: 2 black
+    text-auto-resize: true
+    phantom: true
+
+AoPlaystyleRow < UIWidget
+  height: 46
+  phantom: true
+
+  UILabel
+    id: label
+    anchors.left: parent.left
+    anchors.top: parent.top
+    width: 150
+    color: #ffd27a
+    ttf-font: cinzel
+    ttf-font-size: 14
+    phantom: true
+
+  UILabel
+    id: text
+    anchors.left: label.right
+    anchors.right: parent.right
+    anchors.top: parent.top
+    color: #e2d8c6
+    ttf-font: Verdana
+    ttf-font-size: 13
+    text-wrap: true
+    text-auto-resize: true
+    phantom: true
+
+UIWidget
+  id: aoCreator
+  anchors.fill: parent
+  image-source: /images/ao/title-bg-dark
+  image-smooth: true
+  focusable: true
+
+  UIWidget
+    id: content
+    anchors.fill: parent
+    phantom: true
+
+    AoTitleLabel
+      id: heading
+      text: CREATE YOUR CHARACTER
+      ttf-font-size: 24
+      anchors.top: parent.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 14
+
+    AoPanel
+      id: left
+      anchors.top: parent.top
+      anchors.left: parent.left
+      margin-top: 56
+      margin-left: 22
+      size: 336 566
+
+      AoSectionLabel
+        id: nameTitle
+        text: NAME
+        anchors.top: parent.top
+        anchors.left: parent.left
+        margin-top: 12
+        margin-left: 14
+
+      AoTextEdit
+        id: nameEdit
+        anchors.top: nameTitle.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        margin: 4 14 0 14
+
+      UILabel
+        id: nameHint
+        anchors.top: nameEdit.bottom
+        anchors.left: nameEdit.left
+        margin-top: 3
+        color: #9d917d
+        ttf-font: Verdana
+        ttf-font-size: 11
+        text-auto-resize: true
+        phantom: true
+
+      AoSectionLabel
+        id: raceTitle
+        text: RACE
+        anchors.top: nameHint.bottom
+        anchors.left: parent.left
+        margin-top: 10
+        margin-left: 14
+
+      UIWidget
+        id: raceButtons
+        anchors.top: raceTitle.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        margin: 4 14 0 14
+        height: 34
+        phantom: true
+        layout:
+          type: horizontalBox
+          spacing: 6
+
+      UILabel
+        id: raceDesc
+        anchors.top: raceButtons.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        margin: 6 14 0 14
+        height: 36
+        color: #d6cab4
+        ttf-font: Verdana
+        ttf-font-size: 12
+        text-wrap: true
+        phantom: true
+
+      UIWidget
+        id: looks
+        anchors.top: raceDesc.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        margin: 8 14 10 14
+        phantom: true
+        layout:
+          type: verticalBox
+          spacing: 6
+
+    UIWidget
+      id: cards
+      anchors.top: parent.top
+      anchors.left: left.right
+      margin-top: 56
+      margin-left: 18
+      size: 536 176
+      phantom: true
+      layout:
+        type: horizontalBox
+        spacing: 16
+
+    AoTitleLabel
+      id: className
+      ttf-font-size: 28
+      color: #ffd98a
+      anchors.top: cards.bottom
+      anchors.horizontalCenter: cards.horizontalCenter
+      margin-top: 10
+
+    UILabel
+      id: classLine
+      anchors.top: className.bottom
+      anchors.left: cards.left
+      anchors.right: cards.right
+      margin-top: 2
+      height: 38
+      color: #efe3cd
+      ttf-font: cinzel
+      ttf-font-size: 14
+      text-align: center
+      text-wrap: true
+      phantom: true
+
+    AoPanel
+      id: playstyle
+      anchors.top: classLine.bottom
+      anchors.left: cards.left
+      anchors.right: cards.right
+      margin-top: 4
+      height: 226
+
+      AoSectionLabel
+        id: playTitle
+        text: PLAYSTYLE
+        anchors.top: parent.top
+        anchors.left: parent.left
+        margin-top: 10
+        margin-left: 14
+
+      UIWidget
+        id: rows
+        anchors.top: playTitle.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        margin: 8 14 8 14
+        phantom: true
+        layout:
+          type: verticalBox
+          spacing: 6
+
+    UIWidget
+      id: bigCard
+      anchors.top: parent.top
+      anchors.right: parent.right
+      margin-top: 48
+      margin-right: 16
+      size: 344 462
+      phantom: true
+
+      UIWidget
+        id: glow
+        anchors.fill: parent
+        image-source: /images/ao/ui/glow-frame
+        image-smooth: true
+        phantom: true
+
+      UIWidget
+        id: portrait
+        anchors.fill: parent
+        margin: 26
+        image-smooth: true
+        phantom: true
+
+    UILabel
+      id: summary
+      anchors.top: bigCard.bottom
+      anchors.horizontalCenter: bigCard.horizontalCenter
+      margin-top: 0
+      color: #d9c49a
+      ttf-font: cinzel
+      ttf-font-size: 14
+      text-auto-resize: true
+      phantom: true
+
+    AoMenuButton
+      id: backButton
+      text: BACK
+      width: 200
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      margin-left: 22
+      margin-bottom: 18
+      @onClick: modules.ao_menu.onCreatorBack()
+
+    AoMenuButton
+      id: createButton
+      text: CREATE
+      width: 220
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      margin-right: 22
+      margin-bottom: 18
+      @onClick: modules.ao_menu.onCreate()
+
+    UILabel
+      id: status
+      anchors.verticalCenter: createButton.verticalCenter
+      anchors.right: createButton.left
+      margin-right: 18
+      color: #e7b4a0
+      ttf-font: Verdana
+      ttf-font-size: 13
+      text-auto-resize: true
+      phantom: true
+
+  UIWidget
+    id: flash
+    anchors.fill: parent
+    image-source: /images/ao/ui/flash
+    opacity: 0
+    phantom: true
+    visible: false
+
+  AoTitleLabel
+    id: banner
+    ttf-font-size: 34
+    color: #ffe2a0
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.verticalCenter: parent.verticalCenter
+    height: 90
+    text-auto-resize: false
+    text-align: center
+    background-color: #0a0608e0
+    visible: false

@@ -10,14 +10,16 @@ Open Tibia stack: this repo is the game client, a fork of the MIT-licensed
 original art. No CipSoft/Tibia sprites, logos or names ship in our screens, and the client's
 optional auto-download of official Tibia assets is switched off.
 
-**Status: pre-alpha 0.0.1. The front menus work. There is no game server yet.**
+**Status: pre-alpha 0.0.2. Front menus and the character creator work; characters save to the real server database through a local dev service. You can't walk into the world yet.**
 
 - **Client (this repo):** full OTClient source with upstream git history kept, Ao menus committed on top.
 - **Server:** [ao-shades-of-death-server](https://github.com/izrielevan-create/ao-shades-of-death-server), the Canary (GPL-2.0) foundation, starting from an empty world.
 
-| Character select (Sorceress lit) | Character select (Strider lit) |
+| Character creator (Sorceress) | Character creator (Dark Elf Strider) |
 |---|---|
-| ![](screenshots/charselect-sorceress.png) | ![](screenshots/charselect-strider.png) |
+| ![](screenshots/creator-sorceress.png) | ![](screenshots/creator-strider-darkelf.png) |
+| **Character creator (Warden)** | **Your characters (after a client restart)** |
+| ![](screenshots/creator-warden.png) | ![](screenshots/character-list.png) |
 
 ## What works now
 
@@ -28,14 +30,18 @@ optional auto-download of official Tibia assets is switched off.
 | **Offline mode** | Shown but disabled ("Coming later"). See below. |
 | **Options** | Opens the stock OTClient options window. |
 | **Quit** | Closes the client. |
-| **Character select** | Wizard, Sorceress, Strider, Warden. Switch with Left/Right arrows, by clicking a portrait, or the round class icons. The picked class lights up (full color, gold glow frame, lit ring); the others go dark and grey. Shows the class name and one line about it. Confirm says "Server not live yet" (pick is saved); Back returns to the start screen. Esc = Back, Enter = Confirm. |
+| **Your characters** | START GAME opens your character list (pulled from the server). Empty at first, with CREATE NEW CHARACTER. ENTER WORLD says "Server not live yet". |
+| **Character creator** | Name (3-20 letters, spaces allowed, must be unique), race (Human, Elf, Dark Elf, each with its own line), class (Wizard, Sorceress, Strider, Warden: portrait, one line, and a 4-row PLAYSTYLE panel), body type, skin tone, 6 hairstyles, 4 beards, and 4 outfit color zones (head, main, trim, detail). Hover glow on portraits and buttons, a slow pulse on the picked class with the others dimmed, fades between screens, a flash and "<Name> rises." on CREATE. Left/Right switch class, Esc = Back. |
+| **Saving** | CREATE saves the character into the real Canary MariaDB (`players` table) through the server repo's local dev service, `tools/ao_account_service/` (see that repo's README). Restart the client and the character is still listed. If the service isn't running, the list says so and CREATE is disabled; nothing is faked locally. |
 
 ## Where things are
 
 ```
 modules/ao_menu/          <- our menus (Lua + OTUI). This is the new code.
   ao_menu.lua             start screen, server list, options, quit
-  charselect.lua          character select (class list + light-up logic)
+  anim.lua                tweens, screen fades, hover glows
+  charlist.lua            your-characters screen (talks to the dev account service)
+  creator.lua             character creator (classes, races, looks, CREATE)
   *.otui                  screen layouts
 art-source/               original art, full size (drop-in replace here)
 data/images/ao/           images the client actually loads (built from art-source/)
@@ -88,10 +94,11 @@ separate save, no anti-cheat), so it stays "Coming later".
 ## Roadmap
 
 1. Stand up the [Ao server](https://github.com/izrielevan-create/ao-shades-of-death-server) (NA) and point `AO_SERVERS` in `modules/ao_menu/ao_menu.lua` at it.
-2. Wire START GAME / Confirm into the stock login + character list flow.
-3. Replace the remaining stock windows and fonts with Ao-styled ones.
-4. Original sprites/items (`.dat/.spr` or assets) — none ship yet; the client never downloads Tibia's.
-5. Logo, menu music, window icon.
+2. Wire ENTER WORLD into real game login (account auth, then the stock game protocol).
+3. Show hair, beard and skin on the in-game sprite (today they're saved but only the portrait shows).
+4. Replace the remaining stock windows and fonts with Ao-styled ones.
+5. Original sprites/items (`.dat/.spr` or assets) — none ship yet; the client never downloads Tibia's.
+6. Logo, menu music, window icon.
 
 ## License and credit
 

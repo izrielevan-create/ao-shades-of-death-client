@@ -4,7 +4,7 @@ Module
   author: Ao: Shades of Death
   website: https://github.com/izrielevan-create/ao-shades-of-death-client
   sandboxed: true
-  scripts: [ ao_menu, charselect ]
+  scripts: [ anim, ao_menu, charlist, creator ]
   dependencies: [ client_options, client_entergame ]
   @onLoad: init()
   @onUnload: terminate()

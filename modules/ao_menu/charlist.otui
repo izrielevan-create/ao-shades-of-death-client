@@ -1,0 +1,154 @@
+AoCharRow < UIWidget
+  size: 640 68
+  image-source: /images/ao/ui/row
+  image-clip: 0 0 640 68
+  image-border: 8
+  focusable: false
+
+  $on:
+    image-clip: 0 68 640 68
+
+  UIWidget
+    id: hoverGlow
+    anchors.fill: parent
+    image-source: /images/ao/ui/row
+    image-clip: 0 68 640 68
+    image-border: 8
+    opacity: 0
+    phantom: true
+
+  UIWidget
+    id: icon
+    size: 52 52
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    margin-left: 10
+    image-smooth: true
+    phantom: true
+
+  UILabel
+    id: name
+    anchors.left: icon.right
+    anchors.top: parent.top
+    margin-left: 14
+    margin-top: 10
+    color: #f3e2bc
+    ttf-font: cinzel
+    ttf-font-size: 20
+    text-auto-resize: true
+    phantom: true
+
+  UILabel
+    id: info
+    anchors.left: name.left
+    anchors.top: name.bottom
+    margin-top: 2
+    color: #b6a891
+    ttf-font: Verdana
+    ttf-font-size: 13
+    text-auto-resize: true
+    phantom: true
+
+UIWidget
+  id: aoCharList
+  anchors.fill: parent
+  image-source: /images/ao/title-bg-dark
+  image-smooth: true
+  focusable: true
+
+  UIWidget
+    id: content
+    anchors.fill: parent
+    phantom: true
+
+    AoTitleLabel
+      id: heading
+      text: YOUR CHARACTERS
+      ttf-font-size: 28
+      anchors.top: parent.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 22
+
+    UILabel
+      id: accountLabel
+      color: #9d917d
+      ttf-font: Verdana
+      ttf-font-size: 12
+      text-auto-resize: true
+      phantom: true
+      anchors.top: heading.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 4
+
+    UIWidget
+      id: rows
+      width: 640
+      height: 452
+      anchors.top: accountLabel.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 18
+      phantom: true
+      layout:
+        type: verticalBox
+        spacing: 8
+
+    UILabel
+      id: emptyLabel
+      text: No characters yet. Make one.
+      color: #c8bba4
+      ttf-font: cinzel
+      ttf-font-size: 18
+      text-auto-resize: true
+      phantom: true
+      anchors.top: rows.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 120
+
+    AoMenuButton
+      id: createButton
+      text: CREATE NEW CHARACTER
+      width: 340
+      anchors.top: emptyLabel.bottom
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-top: 24
+      @onClick: modules.ao_menu.openCreator()
+
+    AoMenuButton
+      id: backButton
+      text: BACK
+      width: 200
+      anchors.left: parent.left
+      anchors.bottom: parent.bottom
+      margin-left: 40
+      margin-bottom: 26
+      @onClick: modules.ao_menu.onCharListBack()
+
+    AoMenuButton
+      id: newButton
+      text: NEW CHARACTER
+      width: 240
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      margin-bottom: 26
+      @onClick: modules.ao_menu.openCreator()
+
+    AoMenuButton
+      id: enterButton
+      text: ENTER WORLD
+      width: 220
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      margin-right: 40
+      margin-bottom: 26
+      @onClick: modules.ao_menu.onEnterWorld()
+
+    UILabel
+      id: statusLabel
+      color: #8f857a
+      ttf-font: Verdana
+      ttf-font-size: 12
+      text-auto-resize: true
+      phantom: true
+      anchors.bottom: newButton.top
+      anchors.horizontalCenter: parent.horizontalCenter
+      margin-bottom: 12

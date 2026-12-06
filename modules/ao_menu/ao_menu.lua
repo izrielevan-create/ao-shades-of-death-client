@@ -38,9 +38,11 @@ function init()
     startScreen = g_ui.displayUI('startscreen')
     startScreen:hide()
     startScreen:getChildById('versionLabel'):setText(AO_VERSION)
+    attachHoverGlowsIn(startScreen)
     refreshServerLabel()
 
-    initCharSelect()
+    initCharList()
+    initCreator()
 
     connect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
     g_keyboard.bindKeyDown('Escape', onEscape)
@@ -49,7 +51,9 @@ end
 function terminate()
     disconnect(g_game, { onGameStart = onGameStart, onGameEnd = onGameEnd })
     g_keyboard.unbindKeyDown('Escape', onEscape)
-    terminateCharSelect()
+    terminateCreator()
+    terminateCharList()
+    cancelAllTweens()
     if serverWindow then serverWindow:destroy() serverWindow = nil end
     if startScreen then startScreen:destroy() startScreen = nil end
 end
@@ -57,7 +61,9 @@ end
 -- Called by modules/client at startup instead of EnterGame.firstShow().
 function showStart()
     hideStockUi()
-    hideCharSelect()
+    hideCharList()
+    hideCreator()
+    startScreen:setOpacity(1)
     startScreen:show()
     startScreen:raise()
     startScreen:focus()
@@ -67,13 +73,18 @@ function hideStart()
     if startScreen then startScreen:hide() end
 end
 
+function getStartScreen()
+    return startScreen
+end
+
 function isStartVisible()
     return startScreen and startScreen:isVisible()
 end
 
 function onGameStart()
     hideStart()
-    hideCharSelect()
+    hideCharList()
+    hideCreator()
     closeServerSelect()
 end
 
@@ -83,14 +94,14 @@ end
 
 function onEscape()
     if serverWindow then closeServerSelect() return end
-    if isCharSelectVisible() then onCharBack() end
+    if isCreatorVisible() then onCreatorBack() return end
+    if isCharListVisible() then onCharListBack() end
 end
 
--- START GAME -> character select
+-- START GAME -> character list (saved on the server)
 function onStartGame()
     closeServerSelect()
-    hideStart()
-    showCharSelect()
+    showCharList(startScreen)
 end
 
 -- SERVER SELECT -> small list window
