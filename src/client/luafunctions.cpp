@@ -59,6 +59,8 @@
 #include "uiprogressrect.h"
 #include "uisprite.h"
 #include "paperdoll.h"
+#include "lightview.h"
+#include "mapview.h"
 #include "paperdollmanager.h"
 #ifdef FRAMEWORK_SOUND
 #include <framework/sound/soundmanager.h>
@@ -150,6 +152,21 @@ void Client::registerLuaFunctions()
         const auto& mapWidget = g_client.getMapWidget();
         return mapWidget && mapWidget->isDrawingViewportEdge();
     });
+
+    // ---- Ao: Shades of Death engine hooks (soft additive lights, per-building roofs, offline creature steps) ----
+    g_lua.bindGlobalFunction("aoSetLighting", [](const bool soft, const float glow, const int res) {
+        LightView::s_aoSoft = soft;
+        LightView::s_aoGlow = std::clamp<float>(glow, 0.f, 2.f);
+        LightView::s_aoRes = std::clamp<int>(res, 1, 16);
+    });
+    g_lua.bindGlobalFunction("aoSetAmbient", [](const int r, const int g, const int b) {
+        LightView::s_aoAmbientOn = true;
+        LightView::s_aoAmbient = Color(static_cast<uint8_t>(std::clamp(r, 0, 255)), static_cast<uint8_t>(std::clamp(g, 0, 255)), static_cast<uint8_t>(std::clamp(b, 0, 255)));
+        LightView::s_aoDark = (r + g + b) < 750;
+        g_map.setLight(Light(LightView::s_aoDark ? 100 : 255, 215));
+    });
+    g_lua.bindGlobalFunction("aoSetRoofMode", [](const bool on) { MapView::s_aoRoofs = on; });
+    g_lua.bindGlobalFunction("aoSetOfflineMap", [](const UIMapPtr& w) { g_client.setAoMap(w); Game::s_aoOfflineMap = w != nullptr; });
 
     g_lua.registerSingletonClass("g_map");
     g_lua.bindSingletonFunction("g_map", "isLookPossible", &Map::isLookPossible, &g_map);
@@ -647,6 +664,18 @@ void Client::registerLuaFunctions()
     g_lua.bindClassMemberFunction<Creature>("getId", &Creature::getId);
     g_lua.bindClassMemberFunction<Creature>("getMasterId", &Creature::getMasterId);
     g_lua.bindClassMemberFunction<Creature>("getName", &Creature::getName);
+    g_lua.bindClassMemberFunction<Creature>("setName", &Creature::setName);
+    g_lua.bindClassMemberFunction<Creature>("setSpeed", &Creature::setSpeed);
+    g_lua.bindClassMemberFunction<Creature>("setBaseSpeed", &Creature::setBaseSpeed);
+    g_lua.bindGlobalFunction("aoStep", [](const CreaturePtr& creature, const Position& newPos) {
+        // offline step (Ao test street): same sequence the protocol uses for a creature move
+        if (!creature) return false;
+        if (!g_map.removeThing(creature)) return false;
+        creature->allowAppearWalk();
+        g_map.addThing(creature, newPos, -1);
+        return true;
+    });
+
     g_lua.bindClassMemberFunction<Creature>("getHealthPercent", &Creature::getHealthPercent);
     g_lua.bindClassMemberFunction<Creature>("getManaPercent", &Creature::getManaPercent);
     g_lua.bindClassMemberFunction<Creature>("getSpeed", &Creature::getSpeed);

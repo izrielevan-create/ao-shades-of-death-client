@@ -55,6 +55,12 @@ public:
 
     // view mode related
     Otc::FloorViewMode getFloorViewMode() const { return m_floorViewMode; }
+
+    // Ao: Shades of Death - per-building roof hiding. When on, the engine's first-visible-floor test still decides
+    // whether the camera is under cover, but instead of hiding the whole upper floor only the connected roof region
+    // (4-connected upper-floor ground tiles sharing the same minimap colour = building group) fades out; every other
+    // building keeps its roof. Pair with FloorViewMode ALWAYS.
+    inline static bool s_aoRoofs = false;
     void setFloorViewMode(Otc::FloorViewMode viewMode);
 
     // camera related
@@ -234,6 +240,16 @@ private:
     }
 
     int8_t m_lockedFirstVisibleFloor{ -1 };
+
+    struct AoRoofFade { Position pos; float alpha{ 1.f }; bool hidden{ false }; };
+    std::unordered_map<uint64_t, AoRoofFade> m_aoRoofFade;
+    ticks_t m_aoRoofTick{ 0 };
+    static uint64_t aoKey(const Position& p) { return (static_cast<uint64_t>(p.x) << 24) | (static_cast<uint64_t>(p.y) << 8) | p.z; }
+    void aoUpdateRoofs();
+    float aoRoofAlpha(const Position& p) const {
+        const auto it = m_aoRoofFade.find(aoKey(p));
+        return it == m_aoRoofFade.end() ? 1.f : it->second.alpha;
+    }
     uint8_t m_cachedFirstVisibleFloor{ 0 };
     uint8_t m_cachedLastVisibleFloor{ 0 };
     uint8_t m_floorMin{ 0 };

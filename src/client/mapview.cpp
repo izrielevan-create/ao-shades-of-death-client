@@ -33,6 +33,9 @@
 #include "missile.h"
 #include "tile.h"
 #include "item.h"
+#include "thingtype.h"
+#include <unordered_set>
+#include "framework/core/clock.h"
 #include <framework/input/mouse.h>
 #include "framework/core/asyncdispatcher.h"
 #include "framework/core/eventdispatcher.h"
@@ -152,6 +155,39 @@ void MapView::drawFloor(const bool updateHover)
     if (m_drawManaBar) { flags |= Otc::DrawManaBar; }
     if (m_drawHarmony) { flags |= Otc::DrawHarmony; }
 
+    if (s_aoRoofs) {
+        const ticks_t now = g_clock.millis();
+        const float dt = std::clamp<float>(static_cast<float>(now - m_aoRoofTick), 0.f, 100.f);
+        m_aoRoofTick = now;
+        const float step = dt / 280.f; // ~0.28 s fade
+        for (auto it = m_aoRoofFade.begin(); it != m_aoRoofFade.end();) {
+            auto& f = it->second;
+            f.alpha = f.hidden ? std::max(0.f, f.alpha - step) : std::min(1.f, f.alpha + step);
+            if (!f.hidden && f.alpha >= 1.f) it = m_aoRoofFade.erase(it);
+            else ++it;
+        }
+    }
+
+    // draws one tile, applying the Ao roof fade on floors above the camera
+    const auto aoDrawTile = [&](const TilePtr& tile, uint32_t tileFlags, bool alwaysTransparent, const Position& _camera) {
+        float aoAlpha = 1.f;
+        if (s_aoRoofs && tile->getPosition().z < cameraPosition.z && !m_aoRoofFade.empty()) {
+            aoAlpha = aoRoofAlpha(tile->getPosition());
+            if (aoAlpha <= 0.01f) return;
+        }
+        if (alwaysTransparent) {
+            const bool inRange = tile->getPosition().isInRange(_camera, g_gameConfig.getTileTransparentFloorViewRange(), g_gameConfig.getTileTransparentFloorViewRange(), true);
+            g_drawPool.setOpacity(inRange ? .16 : .7);
+        } else if (aoAlpha < .99f) {
+            g_drawPool.setOpacity(aoAlpha);
+        }
+
+        tile->draw(m_posInfo, transformPositionTo2D(tile->getPosition()), tileFlags);
+
+        if (alwaysTransparent || aoAlpha < .99f)
+            g_drawPool.resetOpacity();
+    };
+
     for (int_fast8_t z = m_floorMax; z >= m_floorMin; --z) {
         const float fadeLevel = getFadeLevel(z);
         if (fadeLevel == 0.f) break;
@@ -178,16 +214,7 @@ void MapView::drawFloor(const bool updateHover)
             if (!upper_right_tile || !upper_right_tile->hasWalkingCreature()) {
                 for (int i = walking_tiles.size() - 1; i >= 0; i--) {
                     const auto& [tile, tileFlags] = walking_tiles[i];
-
-                    if (alwaysTransparent) {
-                        const bool inRange = tile->getPosition().isInRange(_camera, g_gameConfig.getTileTransparentFloorViewRange(), g_gameConfig.getTileTransparentFloorViewRange(), true);
-                        g_drawPool.setOpacity(inRange ? .16 : .7);
-                    }
-
-                    tile->draw(m_posInfo, transformPositionTo2D(tile->getPosition()), tileFlags);
-
-                    if (alwaysTransparent)
-                        g_drawPool.resetOpacity();
+                    aoDrawTile(tile, tileFlags, alwaysTransparent, _camera);
                 }
                 walking_tiles.clear();
             }
@@ -196,16 +223,7 @@ void MapView::drawFloor(const bool updateHover)
         if (!walking_tiles.empty()) {
             for (int i = walking_tiles.size() - 1; i >= 0; i--) {
                 const auto& [tile, tileFlags] = walking_tiles[i];
-
-                if (alwaysTransparent) {
-                    const bool inRange = tile->getPosition().isInRange(_camera, g_gameConfig.getTileTransparentFloorViewRange(), g_gameConfig.getTileTransparentFloorViewRange(), true);
-                    g_drawPool.setOpacity(inRange ? .16 : .7);
-                }
-
-                tile->draw(m_posInfo, transformPositionTo2D(tile->getPosition()), tileFlags);
-
-                if (alwaysTransparent)
-                    g_drawPool.resetOpacity();
+                aoDrawTile(tile, tileFlags, alwaysTransparent, _camera);
             }
             walking_tiles.clear();
         }
@@ -237,6 +255,7 @@ void MapView::drawFloor(const bool updateHover)
 
 void MapView::drawLights() {
     const auto& cameraPosition = m_posInfo.camera;
+    m_lightView->setAoOrigin(Point((cameraPosition.x - m_virtualCenterOffset.x) * m_tileSize, (cameraPosition.y - m_virtualCenterOffset.y) * m_tileSize));
 
     for (int_fast8_t z = m_floorMax; z >= m_floorMin; --z) {
         const float fadeLevel = getFadeLevel(z);
@@ -256,8 +275,16 @@ void MapView::drawLights() {
             }
         }
 
-        for (const auto& tile : map.tiles)
+        for (const auto& tile : map.tiles) {
+            if (s_aoRoofs && z > 0) {
+                // Ao: a light under a roof that is still showing stays inside (no glow blotches on roofs)
+                Position above = tile->getPosition(); above.coveredUp();
+                const auto& roofTile = g_map.getTile(above);
+                if (roofTile && roofTile->getGround() && aoRoofAlpha(above) > 0.5f)
+                    continue;
+            }
             tile->drawLight(m_posInfo, transformPositionTo2D(tile->getPosition()), m_lightView.get());
+        }
 
         for (const auto& missile : g_map.getFloorMissiles(z))
             missile->draw(transformPositionTo2D(missile->getPosition()), false, m_lightView.get());
@@ -366,6 +393,9 @@ void MapView::updateVisibleTiles()
         m_cachedFirstVisibleFloor = cachedFirstVisibleFloor;
         m_cachedLastVisibleFloor = std::max<uint8_t>(cachedFirstVisibleFloor, calcLastVisibleFloor());
 
+        if (s_aoRoofs)
+            aoUpdateRoofs();
+
         m_floorMin = m_floorMax = m_posInfo.camera.z;
     }
 
@@ -398,7 +428,7 @@ void MapView::updateVisibleTiles()
     m_lastCameraPosition = m_posInfo.camera;
     destroyHighlightTile();
 
-    const bool checkIsCovered = !m_drawCoveredThings && getFadeLevel(m_cachedFirstVisibleFloor) == 1.f;
+    const bool checkIsCovered = !s_aoRoofs && !m_drawCoveredThings && getFadeLevel(m_cachedFirstVisibleFloor) == 1.f;
 
     // cache visible tiles in draw order
     // draw from last floor (the lower) to first floor (the higher)
@@ -933,6 +963,66 @@ uint8_t MapView::calcFirstVisibleFloor(const bool checkLimitsFloorsView) const
     // just ensure the that the floor is in the valid range
     z = std::clamp<int>(z, 0, g_gameConfig.getMapMaxZ());
     return z;
+}
+
+void MapView::aoUpdateRoofs()
+{
+    for (auto& [key, fade] : m_aoRoofFade)
+        fade.hidden = false;
+
+    const auto& cam = m_posInfo.camera;
+    if (!cam.isValid() || cam.z == 0)
+        return;
+
+    // the engine decides whether we are under cover (same test as the stock floor hiding)
+    if (calcFirstVisibleFloor(true) <= cam.z - 1)
+        return;
+
+    const uint8_t z = cam.z - 1;
+    const auto groupOf = [](const TilePtr& tile) -> int {
+        if (!tile) return -1;
+        const auto& ground = tile->getGround();
+        if (!ground) return -1;
+        return ground->getMinimapColor();
+    };
+
+    std::vector<Position> queue;
+    std::unordered_set<uint64_t> seen;
+    const auto seed = [&](Position p) {
+        if (!p.isValid() || p.z != z) return;
+        const auto& tile = g_map.getTile(p);
+        if (groupOf(tile) < 0 || !tile->limitsFloorsView(true)) return;
+        if (seen.insert(aoKey(p)).second) queue.emplace_back(p);
+    };
+
+    for (int ix = -1; ix <= 1; ++ix) {
+        for (int iy = -1; iy <= 1; ++iy) {
+            const auto pos = cam.translated(ix, iy);
+            if (!((ix == 0 && iy == 0) || (std::abs(ix) != std::abs(iy) && g_map.isLookPossible(pos))))
+                continue;
+            Position upper = pos; upper.up();
+            Position covered = pos; covered.coveredUp();
+            seed(upper);
+            seed(covered);
+        }
+    }
+
+    // flood fill the building's roof group (bounded)
+    for (size_t i = 0; i < queue.size() && queue.size() < 2048; ++i) {
+        const Position p = queue[i];
+        const int group = groupOf(g_map.getTile(p));
+        auto& fade = m_aoRoofFade[aoKey(p)];
+        fade.pos = p;
+        fade.hidden = true;
+        static const int dirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+        for (const auto& d : dirs) {
+            Position n = p.translated(d[0], d[1]);
+            if (std::abs(n.x - cam.x) > 40 || std::abs(n.y - cam.y) > 40) continue;
+            const auto& tile = g_map.getTile(n);
+            if (groupOf(tile) != group) continue;
+            if (seen.insert(aoKey(n)).second) queue.emplace_back(n);
+        }
+    }
 }
 
 uint8_t MapView::calcLastVisibleFloor() const

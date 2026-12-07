@@ -36,7 +36,8 @@ enum class CompositionMode
     ADD,
     REPLACE,
     DESTINATION_BLENDING,
-    LIGHT
+    LIGHT,
+    ADDITIVE // Ao: true additive (src*alpha + dst), used by the Ao soft-light glow pass
 };
 
 enum class DrawMode

@@ -346,6 +346,9 @@ public:
     bool canPerformGameAction() const;
 
     bool isOnline() { return m_online; }
+    // Ao: Shades of Death - an offline engine map (client-side street, no server) also needs the map draw pools
+    inline static bool s_aoOfflineMap = false;
+    bool isDrawingMap() { return m_online || s_aoOfflineMap; }
     bool isLogging() { return !m_online && m_protocolGame; }
     bool isDead() { return m_dead; }
     bool isAttacking();

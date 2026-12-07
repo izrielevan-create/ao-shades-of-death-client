@@ -213,14 +213,14 @@ void GraphicalApplication::run()
                 continue;
             }
 
-            if (g_game.isOnline()) {
+            if (g_game.isDrawingMap()) {
                 AutoStat s(STATS_RENDER, "DrawPreload");
                 m_drawEvents->preLoad();
             }
 
             bool canDrawForeground = !g_drawPool.isDrawing(DrawPoolType::FOREGROUND) && m_drawEvents->canDraw(DrawPoolType::FOREGROUND);
 
-            if (!g_game.isOnline() && canDrawForeground) {
+            if (!g_game.isDrawingMap() && canDrawForeground) {
                 AutoStat s(STATS_RENDER, "DrawForegroundUI");
                 g_ui.render(DrawPoolType::FOREGROUND);
             } else if (canDrawMap()) {

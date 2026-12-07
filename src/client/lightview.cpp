@@ -26,6 +26,8 @@
 #include "framework/core/eventdispatcher.h"
 #include "framework/graphics/drawpoolmanager.h"
 #include "framework/graphics/painter.h"
+#include "framework/core/clock.h"
+#include <cmath>
 
 LightView::LightView(const Size& size) : m_pool(g_drawPool.get(DrawPoolType::LIGHT)) {
     m_mapSize = size;
@@ -95,22 +97,51 @@ void LightView::draw(const Rect& dest, const Rect& src)
 {
     m_pool->getHashController().put(src.hash());
     m_pool->getHashController().put(m_globalLightColor.hash());
+    if (s_aoSoft) {
+        // lights breathe continuously: refresh the light map every frame (~60 Hz)
+        m_pool->getHashController().put(static_cast<size_t>(g_clock.millis() / 16));
+        m_pool->getHashController().put(s_aoAmbient.hash());
+    }
     if (m_pool->getHashController().wasModified()) {
-        updatePixels();
+        if (s_aoSoft) aoUpdatePixels();
+        else updatePixels();
 
         SpinLock::Guard guard(m_pool->getThreadLock());
         m_pixels[0].swap(m_pixels[1]);
+        m_glowPixels[0].swap(m_glowPixels[1]);
+        m_texSize[1] = m_texSize[0];
         m_updatePixel.store(true, std::memory_order_relaxed);
     }
     m_pool->getHashController().reset();
 
+    const bool aoSoft = s_aoSoft;
+    const float aoGlow = s_aoGlow;
     g_drawPool.addAction([=, this] {
         if (m_updatePixel.load(std::memory_order_relaxed)) {
             SpinLock::Guard guard(m_pool->getThreadLock());
-            m_texture->updatePixels(m_pixels[1].data());
+            const Size texSize = aoSoft ? m_texSize[1] : m_mapSize;
+            if (texSize.area() > 0 && m_pixels[1].size() >= static_cast<size_t>(texSize.area() * 4)) {
+                if (m_texture->getSize() != texSize)
+                    m_texture->setupSize(texSize);
+                m_texture->updatePixels(m_pixels[1].data());
+                if (aoSoft && m_glowPixels[1].size() >= static_cast<size_t>(texSize.area() * 4)) {
+                    if (!m_glowTexture) {
+                        m_glowTexture = std::make_shared<Texture>(texSize);
+                        m_glowTexture->setSmooth(true);
+                    }
+                    if (m_glowTexture->getSize() != texSize)
+                        m_glowTexture->setupSize(texSize);
+                    m_glowTexture->updatePixels(m_glowPixels[1].data());
+                }
+            }
             m_updatePixel.store(false, std::memory_order_relaxed);
         }
 
+        if (aoSoft != m_aoCoords) {
+            m_aoCoords = aoSoft;
+            m_dest = {};
+            m_src = {};
+        }
         updateCoords(dest, src);
 
         g_painter->setCompositionMode(CompositionMode::MULTIPLY);
@@ -118,6 +149,12 @@ void LightView::draw(const Rect& dest, const Rect& src)
         g_painter->resetColor();
         g_painter->setTexture(m_texture);
         g_painter->drawCoords(m_coords);
+
+        if (aoSoft && aoGlow > 0.f && m_glowTexture) {
+            g_painter->setCompositionMode(CompositionMode::ADDITIVE);
+            g_painter->setTexture(m_glowTexture);
+            g_painter->drawCoords(m_coords);
+        }
     });
 }
 
@@ -131,14 +168,79 @@ void LightView::updateCoords(const Rect& dest, const Rect& src) {
     m_dest = dest;
     m_src = src;
 
+    const float k = m_aoCoords ? static_cast<float>(s_aoRes) : 1.f; // texels per tile
     m_coords.clear();
     m_coords.addRect(RectF(m_dest.left(), m_dest.top(), m_dest.width(), m_dest.height()),
-               RectF(static_cast<float>(offset.x) / m_tileSize, static_cast<float>(offset.y) / m_tileSize,
-                     static_cast<float>(size.width()) / m_tileSize, static_cast<float>(size.height()) / m_tileSize));
+               RectF(k * offset.x / m_tileSize, k * offset.y / m_tileSize,
+                     k * size.width() / m_tileSize, k * size.height() / m_tileSize));
+}
+
+// Ao soft light map. One pass per light over its bounding box into a float accumulator, then
+// multiply-texel = ambient + sum(lights) and glow-texel = sum(lights) * s_aoGlow.
+void LightView::aoUpdatePixels()
+{
+    const Size texSize = aoTexSize();
+    const int W = texSize.width(), H = texSize.height();
+    if (W <= 0 || H <= 0) return;
+    m_texSize[0] = texSize;
+    m_pixels[0].resize(static_cast<size_t>(W) * H * 4);
+    m_glowPixels[0].resize(static_cast<size_t>(W) * H * 4);
+    m_aoAcc.assign(static_cast<size_t>(W) * H * 3, 0.f);
+
+    const float texel = static_cast<float>(m_tileSize) / s_aoRes;
+    const float t = g_clock.millis() / 1000.f;
+    const Color amb = s_aoAmbientOn ? s_aoAmbient : m_globalLightColor;
+
+    for (const auto& light : m_lightData.lights) {
+        // seed from the light's world position so the breathing does not change when the camera scrolls
+        const int wx = (light.pos.x + m_aoOrigin.x) / 8, wy = (light.pos.y + m_aoOrigin.y) / 8;
+        uint32_t seed = static_cast<uint32_t>(wx * 73856093) ^ static_cast<uint32_t>(wy * 19349663) ^ (light.color * 83492791u);
+        seed ^= seed >> 13; seed *= 0x5bd1e995; seed ^= seed >> 15;
+        const float p1 = (seed & 1023) / 1023.f * 6.2831f, p2 = ((seed >> 10) & 1023) / 1023.f * 6.2831f, p3 = ((seed >> 20) & 1023) / 1023.f * 6.2831f;
+        const float flick = 1.f + 0.075f * std::sin(t * 1.9f + p1) + 0.045f * std::sin(t * 4.7f + p2) + 0.03f * std::sin(t * 11.3f + p3);
+        const float radius = light.intensity * m_tileSize * 0.92f * (1.f + 0.025f * std::sin(t * 1.3f + p3));
+        const float peak = std::min<float>(1.f, 0.45f + light.intensity * 0.07f) * light.brightness * flick;
+        const Color c = Color::from8bit(light.color);
+        const float cr = c.rF() * peak, cg = c.gF() * peak, cb = c.bF() * peak;
+
+        const float lx = light.pos.x / texel, ly = light.pos.y / texel, lr = radius / texel;
+        const int x0 = std::max<int>(0, static_cast<int>(lx - lr)), x1 = std::min<int>(W - 1, static_cast<int>(lx + lr));
+        const int y0 = std::max<int>(0, static_cast<int>(ly - lr)), y1 = std::min<int>(H - 1, static_cast<int>(ly + lr));
+        const float inv = 1.f / lr;
+        for (int y = y0; y <= y1; ++y) {
+            const float dy = (y + .5f - ly);
+            for (int x = x0; x <= x1; ++x) {
+                const float dx = (x + .5f - lx);
+                const float d = std::sqrt(dx * dx + dy * dy) * inv;
+                if (d >= 1.f) continue;
+                float f = 1.f - d;
+                f = f * f * (3.f - 2.f * f); // smoothstep: soft edge, no ring
+                f *= f * 0.55f + 0.45f;      // a little warmer core
+                float* a = &m_aoAcc[(static_cast<size_t>(y) * W + x) * 3];
+                a[0] += cr * f; a[1] += cg * f; a[2] += cb * f;
+            }
+        }
+    }
+
+    const float ar = amb.rF(), ag = amb.gF(), ab = amb.bF();
+    auto* px = m_pixels[0].data();
+    auto* gx = m_glowPixels[0].data();
+    for (size_t i = 0, n = static_cast<size_t>(W) * H; i < n; ++i) {
+        const float* a = &m_aoAcc[i * 3];
+        px[i * 4 + 0] = static_cast<uint8_t>(std::min(1.f, ar + a[0]) * 255.f);
+        px[i * 4 + 1] = static_cast<uint8_t>(std::min(1.f, ag + a[1]) * 255.f);
+        px[i * 4 + 2] = static_cast<uint8_t>(std::min(1.f, ab + a[2]) * 255.f);
+        px[i * 4 + 3] = 255;
+        gx[i * 4 + 0] = static_cast<uint8_t>(std::min(1.f, a[0] * s_aoGlow) * 255.f);
+        gx[i * 4 + 1] = static_cast<uint8_t>(std::min(1.f, a[1] * s_aoGlow) * 255.f);
+        gx[i * 4 + 2] = static_cast<uint8_t>(std::min(1.f, a[2] * s_aoGlow) * 255.f);
+        gx[i * 4 + 3] = 255;
+    }
 }
 
 void LightView::updatePixels()
 {
+    m_texSize[0] = m_mapSize;
     const auto lightSize = m_lightData.lights.size();
     const auto mapWidth = m_mapSize.width();
     const auto mapHeight = m_mapSize.height();

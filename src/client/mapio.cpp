@@ -23,7 +23,9 @@
 #ifdef FRAMEWORK_EDITOR
 
 #include "game.h"
+#include "item.h"
 #include "map.h"
+#include "thingtypemanager.h"
 #include "tile.h"
 
 #include <framework/core/application.h>

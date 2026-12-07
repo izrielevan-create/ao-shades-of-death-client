@@ -44,6 +44,7 @@ public:
     void doMapScreenshot(std::string fileName) override;
 
     UIMapPtr getMapWidget() { return m_mapWidget; }
+    void setAoMap(const UIMapPtr& w) { m_aoMap = w; m_mapWidget = w; }
 
     float getEffectAlpha() const { return getEffectAlpha(Otc::ME_SOURCE_OWN); }
     void setEffectAlpha(const float v) { m_effectAlphas[Otc::ME_SOURCE_OWN] = v; }
@@ -71,6 +72,7 @@ public:
 
 private:
     UIMapPtr m_mapWidget;
+    UIMapPtr m_aoMap;
     std::array<float, Otc::ME_SOURCE_LAST + 1> m_effectAlphas{};
     float m_missileAlpha{ 1.f };
 };

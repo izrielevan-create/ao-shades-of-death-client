@@ -46,7 +46,19 @@ public:
         m_globalLightColor = Color::from8bit(light.color, light.intensity / static_cast<float>(UINT8_MAX));
     }
 
-    bool isDark() const { return m_isDark; }
+    bool isDark() const { return s_aoAmbientOn ? s_aoDark : m_isDark; }
+
+    // ---- Ao soft lighting (Ao: Shades of Death) --------------------------------------------------------------
+    // Off by default (stock OTClient behaviour). When on: the light map is computed at s_aoRes texels per tile with a
+    // smooth radial falloff, lights ADD instead of max(), every light breathes on its own seeded sine mix (stable in
+    // world space), and an extra glow pass is drawn with true additive blending on top of the multiply pass.
+    inline static bool s_aoSoft = false;
+    inline static float s_aoGlow = 0.f;
+    inline static int s_aoRes = 8;
+    inline static bool s_aoAmbientOn = false;
+    inline static bool s_aoDark = false;
+    inline static Color s_aoAmbient = Color::white;
+    void setAoOrigin(const Point& p) { m_aoOrigin = p; }
     bool isEnabled() const;
     void setEnabled(const bool v);
     void clear() {
@@ -71,6 +83,8 @@ private:
 
     void updateCoords(const Rect& dest, const Rect& src);
     void updatePixels();
+    void aoUpdatePixels();
+    Size aoTexSize() const { return s_aoSoft ? Size(m_mapSize.width() * s_aoRes, m_mapSize.height() * s_aoRes) : m_mapSize; }
 
     bool m_isDark{ false };
 
@@ -85,5 +99,11 @@ private:
     TexturePtr m_texture;
     LightData m_lightData;
     std::array<std::vector<uint8_t>, 2> m_pixels;
+    std::array<std::vector<uint8_t>, 2> m_glowPixels;
+    std::vector<float> m_aoAcc;
+    TexturePtr m_glowTexture;
+    Size m_texSize[2];
+    bool m_aoCoords{ false };
+    Point m_aoOrigin;
     std::atomic_bool m_updatePixel{ false };
 };

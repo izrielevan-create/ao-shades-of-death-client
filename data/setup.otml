@@ -1,10 +1,10 @@
 game
-  sprite-size: 32
+  sprite-size: 64
   draw-typing: false
   typing-icon: /images/game/console/typing
   
   map
-    viewport: 8 6
+    viewport: 11 7
     extended-view-ui: false
     max-z: 15
     sea-floor: 7

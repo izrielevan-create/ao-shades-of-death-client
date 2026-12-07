@@ -142,7 +142,7 @@ function onEnterWorld()
     local c = characters[selectedRow or 0]
     if not c then return end
     if c.class == 'strider' then                      -- dev: the Strider is the only class with sprites so far
-        showTestRoom(listScreen)
+        showAoWorld(listScreen)                      -- v4: the engine street (v3 widget room stays as showTestRoom)
         return
     end
     local box = displayInfoBox('Ao: Shades of Death', 'Server not live yet.\n\n' .. c.name .. ' is saved and waiting.')
