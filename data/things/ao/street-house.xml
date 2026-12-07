@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<houses>
+	<house name="Shop" houseid="1" entryx="1013" entryy="1009" entryz="7" rent="0" townid="1" size="25" />
+	<house name="Tavern" houseid="2" entryx="1021" entryy="1009" entryz="7" rent="0" townid="1" size="25" />
+	<house name="House" houseid="3" entryx="1032" entryy="1009" entryz="7" rent="0" townid="1" size="17" />
+	<house name="Smithy" houseid="4" entryx="1038" entryy="1009" entryz="7" rent="0" townid="1" size="21" />
+	<house name="Inn" houseid="5" entryx="1024" entryy="1015" entryz="7" rent="0" townid="1" size="25" />
+</houses>

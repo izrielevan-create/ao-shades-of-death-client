@@ -133,6 +133,8 @@ for y in range(15, 19):
 
 # ======================================================================== ground painter (art res)
 GW, GH = W * A, H * A
+MX, MY = 12, 8                                        # margin tiles around the playable block
+MW, MH = (W + 2 * MX) * A, (H + 2 * MY) * A
 def grass_tex(h, w, seed):
     n1 = vnoise(h, w, 24, seed, 3); n2 = vnoise(h, w, 6, seed + 1, 2)
     base = lerp(R['moss'][0], R['moss'][2], np.clip(n1[..., None] * 1.15 - 0.1, 0, 1))
@@ -257,8 +259,12 @@ def slab_tex(h, w, seed):
     return img * (0.95 + 0.08 * vnoise(h, w, 14, seed + 3)[..., None])
 road = None
 WEAR = ((11 * A + 2, 9.0), (12 * A + 22, 9.0))          # two worn wheel/foot lanes along the street (art y, half-width)
-TEX = {'grass': grass_tex(GH, GW, 11), 'dirt': dirt_tex(GH, GW, 12), 'cobble': road_tex(GH, GW, 77, wear_rows=WEAR),
-       'flag': slab_tex(GH, GW, 37), 'oak': plank_tex(GH, GW, 13, [R['wood'][0], R['wood'][1], R['wood'][2], R['wood'][3]]),
+# grass / road / sidewalk are painted once over the whole town (margins included) so there is no seam at the block edge
+BIG = {'grass': grass_tex(MH, MW, 11), 'cobble': road_tex(MH, MW, 77, wear_rows=tuple((wy + MY * A, ww) for wy, ww in WEAR)),
+       'flag': slab_tex(MH, MW, 37)}
+def inner(k): return BIG[k][MY * A:MY * A + GH, MX * A:MX * A + GW].copy()
+TEX = {'grass': inner('grass'), 'dirt': dirt_tex(GH, GW, 12), 'cobble': inner('cobble'),
+       'flag': inner('flag'), 'oak': plank_tex(GH, GW, 13, [R['wood'][0], R['wood'][1], R['wood'][2], R['wood'][3]]),
        'pine': plank_tex(GH, GW, 14, [R['wood'][1], R['wood'][2], R['wood'][3], R['wood'][4]]) * 0.92, 'stonefloor': stonefloor_tex(GH, GW, 15)}
 # soft-edged composition: grass/dirt bleed with noise into the paving, built surfaces stay crisp
 lab = np.zeros((GH, GW), np.int16); names = list(TEX)
@@ -708,6 +714,15 @@ def head_light(x, y, inten, col):
         dot = Image.new('RGBA', (64, 64)); dot.putpixel((32, 24), (255, 200, 110, 255))
         LIGHT_ONLY[k] = new_item('lamp light', [dot], 1, 1, A_(notMoveable=1, light=(inten, col)))
     put(x, y, 7, LIGHT_ONLY[k]); lights_dbg.append(('head', x, y, (inten, col)))
+ROOM_LIGHT = {}
+def room_light(x, y, inten=4, col=None):
+    """ceiling lantern light of a room: a near-invisible 1 px sprite (alpha 3) centred in the tile carries the light"""
+    col = col or LC['warm']
+    if (inten, col) not in ROOM_LIGHT:
+        dot = Image.new('RGBA', (64, 64)); dot.putpixel((32, 32), (255, 220, 160, 3))
+        ROOM_LIGHT[(inten, col)] = new_item('room light', [dot], 1, 1, A_(notMoveable=1, light=(inten, col)))
+    put(x, y, 7, ROOM_LIGHT[(inten, col)]); lights_dbg.append(('room', x, y, (inten, col)))
+for (x, y) in [(12, 5), (21, 5), (32, 5), (39, 5), (24, 18)]: room_light(x, y)
 def street_lamp(x, y, im='lamp_amber', col='warm'):
     place('street lamp', P[im], *tilec(x, y, 0, 0), light=(2, LC[col]), anim=True)
     head_light(x, y - 1, 3, LC[col])
@@ -780,10 +795,8 @@ for y in range(H):
         put(x, y, 7, new_item('ground %s' % TT[y][x], [im], 1, 1, A_(ground=150, minimapColor=0)), ground=True)
 
 # ---- margins: the town continues past the playable block (street runs on, gardens and firs), all blocked
-MX, MY = 12, 8
-MW, MH = (W + 2 * MX) * A, (H + 2 * MY) * A
-marg = grass_tex(MH, MW, 91)
-cob = road_tex(MH, MW, 92, wear_rows=tuple((wy + MY * A, ww) for wy, ww in WEAR)); fl = slab_tex(MH, MW, 93)
+marg = BIG['grass'].copy()
+cob = BIG['cobble']; fl = BIG['flag']
 for y in range(H + 2 * MY):
     ly = y - MY
     for x in range(W + 2 * MX):
