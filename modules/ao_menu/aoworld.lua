@@ -159,7 +159,7 @@ local function edge(k)
     return down and not was
 end
 
-local PRESETS = { { 24, 11, South }, { 13, 10, North }, { 13, 6, North }, { 25, 10, South }, { 32, 6, North } }
+local PRESETS = { { 24, 11, South }, { 13, 10, North }, { 13, 6, North }, { 25, 10, South }, { 31, 7, North } }
 local function tick()
     local now = g_clock.millis()
     local dt = math.min(100, now - (lastTick > 0 and lastTick or now)); lastTick = now
