@@ -1,0 +1,5 @@
+# Ao generated client data is binary (never EOL-convert)
+*.otb binary
+*.otbm binary
+*.dat binary
+*.cwm binary
