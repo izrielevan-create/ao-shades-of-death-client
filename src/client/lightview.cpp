@@ -198,8 +198,9 @@ void LightView::aoUpdatePixels()
         seed ^= seed >> 13; seed *= 0x5bd1e995; seed ^= seed >> 15;
         const float p1 = (seed & 1023) / 1023.f * 6.2831f, p2 = ((seed >> 10) & 1023) / 1023.f * 6.2831f, p3 = ((seed >> 20) & 1023) / 1023.f * 6.2831f;
         const float flick = 1.f + 0.075f * std::sin(t * 1.9f + p1) + 0.045f * std::sin(t * 4.7f + p2) + 0.03f * std::sin(t * 11.3f + p3);
-        const float radius = light.intensity * m_tileSize * 0.92f * (1.f + 0.025f * std::sin(t * 1.3f + p3));
-        const float peak = std::min<float>(1.f, 0.45f + light.intensity * 0.07f) * light.brightness * flick;
+        // v5: tight pools - radius 0.7 tile per intensity step, a brighter core that falls off fast
+        const float radius = light.intensity * m_tileSize * 0.7f * (1.f + 0.025f * std::sin(t * 1.3f + p3));
+        const float peak = std::min<float>(1.f, 0.42f + light.intensity * 0.07f) * light.brightness * flick;
         const Color c = Color::from8bit(light.color);
         const float cr = c.rF() * peak, cg = c.gF() * peak, cb = c.bF() * peak;
 
@@ -215,7 +216,7 @@ void LightView::aoUpdatePixels()
                 if (d >= 1.f) continue;
                 float f = 1.f - d;
                 f = f * f * (3.f - 2.f * f); // smoothstep: soft edge, no ring
-                f *= f * 0.55f + 0.45f;      // a little warmer core
+                f *= f * 0.7f + 0.3f;        // concentrated core: the pool stays under the lantern
                 float* a = &m_aoAcc[(static_cast<size_t>(y) * W + x) * 3];
                 a[0] += cr * f; a[1] += cg * f; a[2] += cb * f;
             }
@@ -227,9 +228,11 @@ void LightView::aoUpdatePixels()
     auto* gx = m_glowPixels[0].data();
     for (size_t i = 0, n = static_cast<size_t>(W) * H; i < n; ++i) {
         const float* a = &m_aoAcc[i * 3];
-        px[i * 4 + 0] = static_cast<uint8_t>(std::min(1.f, ar + a[0]) * 255.f);
-        px[i * 4 + 1] = static_cast<uint8_t>(std::min(1.f, ag + a[1]) * 255.f);
-        px[i * 4 + 2] = static_cast<uint8_t>(std::min(1.f, ab + a[2]) * 255.f);
+        // v5: soft shoulder instead of a hard clamp, so overlapping pools never form a flat plateau with a hard rim
+        auto sh = [](float x) { return x < 0.62f ? x : 0.62f + 0.38f * (1.f - std::exp(-(x - 0.62f) / 0.38f)); };
+        px[i * 4 + 0] = static_cast<uint8_t>(sh(ar + a[0]) * 255.f);
+        px[i * 4 + 1] = static_cast<uint8_t>(sh(ag + a[1]) * 255.f);
+        px[i * 4 + 2] = static_cast<uint8_t>(sh(ab + a[2]) * 255.f);
         px[i * 4 + 3] = 255;
         gx[i * 4 + 0] = static_cast<uint8_t>(std::min(1.f, a[0] * s_aoGlow) * 255.f);
         gx[i * 4 + 1] = static_cast<uint8_t>(std::min(1.f, a[1] * s_aoGlow) * 255.f);

@@ -666,6 +666,9 @@ void Client::registerLuaFunctions()
     g_lua.bindClassMemberFunction<Creature>("getName", &Creature::getName);
     g_lua.bindClassMemberFunction<Creature>("setName", &Creature::setName);
     g_lua.bindClassMemberFunction<Creature>("setSpeed", &Creature::setSpeed);
+    g_lua.bindGlobalFunction("aoSetCreatureLight", [](const CreaturePtr& creature, int intensity, int color) {
+        if (creature) creature->setLight(Light(static_cast<uint8_t>(intensity), static_cast<uint8_t>(color)));
+    });
     g_lua.bindClassMemberFunction<Creature>("setBaseSpeed", &Creature::setBaseSpeed);
     g_lua.bindGlobalFunction("aoStep", [](const CreaturePtr& creature, const Position& newPos) {
         // offline step (Ao test street): same sequence the protocol uses for a creature move

@@ -1,7 +1,8 @@
--- Ao: Shades of Death - v4 street. A real engine map (Ao.dat/Ao.cwm + items.otb + street.otbm) drawn by the OTClient
+-- Ao: Shades of Death - v5 street. A real engine map (Ao.dat/Ao.cwm + items.otb + street.otbm) drawn by the OTClient
 -- MapView, offline: the Strider walks tile by tile, doors open on use/click, roofs hide per building (C++ hook),
--- day/night uses the soft additive light hook. Data comes from tools/ao/tiles4/ao_v4_world.py.
-local root, mapw, hint, player, npc, tickEv
+-- day/night uses the soft additive light hook. Data comes from tools/ao/tiles5/ao_v5_world.py.
+local root, mapw, hint, player, tickEv
+local npcs = {}
 local loaded, night, nightT, lastTick = false, false, 0.0, 0
 local backItem, pds = 0, {}
 local keysDown = {}
@@ -11,7 +12,7 @@ local fromScreen = nil
 local D = { [North] = {0, -1}, [East] = {1, 0}, [South] = {0, 1}, [West] = {-1, 0} }
 local KEYDIR = { { 'Up', North }, { 'W', North }, { 'Right', East }, { 'D', East }, { 'Down', South }, { 'S', South }, { 'Left', West }, { 'A', West } }
 local DAY = { 255, 252, 244 }
-local NIGHT = { 70, 80, 124 }
+local NIGHT = { 30, 34, 58 }          -- v5: real dark between the pools
 
 local function P(x, y, z) return { x = AO_WORLD.X0 + x, y = AO_WORLD.Y0 + y, z = z or 7 } end
 local function L(pos) return pos.x - AO_WORLD.X0, pos.y - AO_WORLD.Y0 end
@@ -43,7 +44,7 @@ local function doorItem(tile, d)
 end
 
 local function toggleDoor(d)
-    if not d.enter then return false end                    -- only the shop and the house are open for business
+    if not d.enter then return false end                    -- closed shops stay locked
     local pos = P(d.x, d.y)
     local tile = g_map.getTile(pos)
     if not tile then return false end
@@ -105,7 +106,7 @@ local function applyLight()
     local r = DAY[1] + (NIGHT[1] - DAY[1]) * t
     local g = DAY[2] + (NIGHT[2] - DAY[2]) * t
     local b = DAY[3] + (NIGHT[3] - DAY[3]) * t
-    aoSetLighting(true, 0.45 * t, 8)
+    aoSetLighting(true, 0.28 * t, 8)
     aoSetAmbient(math.floor(r), math.floor(g), math.floor(b))
 end
 
@@ -136,12 +137,18 @@ function aoWorldTour()
     add({ 'wait', 900 })
     add({ 'walk', East }, 7)                    -- (6,11) -> (13,11) along the street
     add({ 'walk', North }, 2)                   -- to the sidewalk in front of the shop
-    add({ 'wait', 500 }); add({ 'use' }); add({ 'wait', 700 })
+    add({ 'wait', 400 }); add({ 'use' }); add({ 'wait', 600 })
     add({ 'walk', North }, 3)                   -- through the door: roof fades, shop interior + keeper
-    add({ 'face', West }); add({ 'wait', 500 }); add({ 'face', North }); add({ 'wait', 1500 })
+    add({ 'face', West }); add({ 'wait', 400 }); add({ 'face', North }); add({ 'wait', 1200 })
     add({ 'walk', South }, 3)                   -- back out: roof returns
-    add({ 'walk', South }); add({ 'face', North }); add({ 'wait', 300 }); add({ 'use' }); add({ 'wait', 900 })
-    add({ 'walk', East }, 5); add({ 'wait', 300 }); add({ 'night', true }); add({ 'walk', East }, 5); add({ 'wait', 1500 })
+    add({ 'face', North }); add({ 'wait', 250 }); add({ 'use' }); add({ 'wait', 500 }); add({ 'walk', South })
+    add({ 'walk', East }, 11)                   -- (13,10) -> (24,10)
+    add({ 'walk', South }, 5)                   -- across the street to the inn's door step (24,15)
+    add({ 'wait', 300 }); add({ 'use' }); add({ 'wait', 600 })
+    add({ 'walk', South }, 3)                   -- into the inn: its roof fades, the fronts across stay
+    add({ 'wait', 1200 }); add({ 'walk', North }, 3)
+    add({ 'face', South }); add({ 'wait', 250 }); add({ 'use' }); add({ 'wait', 500 })
+    add({ 'walk', North }, 3); add({ 'night', true }); add({ 'walk', West }, 6); add({ 'wait', 1800 })
     tour = { steps = s, i = 0 }
 end
 
@@ -159,7 +166,7 @@ local function edge(k)
     return down and not was
 end
 
-local PRESETS = { { 24, 11, South }, { 13, 10, North }, { 13, 6, North }, { 25, 10, South }, { 31, 7, North } }
+local PRESETS = { { 24, 11, South }, { 13, 10, North }, { 13, 6, North }, { 25, 19, West }, { 31, 7, North }, { 21, 6, North } }
 local function tick()
     local now = g_clock.millis()
     local dt = math.min(100, now - (lastTick > 0 and lastTick or now)); lastTick = now
@@ -182,7 +189,7 @@ local function tick()
     if edge('P') then aoWorldTour() end
     if edge('E') or edge('Space') then local fx, fy = front(); local d = doorAt(fx, fy); if d then toggleDoor(d) end end
     for i, k in ipairs({ '0', '1', '2', '3' }) do if edge(k) then setBack(i - 1) end end
-    for i, k in ipairs({ 'F5', 'F6', 'F7', 'F8', 'F9' }) do
+    for i, k in ipairs({ 'F5', 'F6', 'F7', 'F8', 'F9', 'F10' }) do
         if edge(k) then local p = PRESETS[i]; aoWorldTeleport(p[1], p[2], p[3]) end
     end
     for _, kf in ipairs({ { 'I', North }, { 'L', East }, { 'K', South }, { 'J', West } }) do
@@ -233,21 +240,26 @@ end
 
 local function spawn()
     if player then g_map.removeThing(player) end
-    if npc then g_map.removeThing(npc) end
+    for _, c in ipairs(npcs) do g_map.removeThing(c) end
+    npcs = {}
     player = Creature.create()
     player:setId(0x10000001)
     player:setName('Strider')
     player:setOutfit({ type = AO_WORLD.outfits.body })
     player:setSpeed(260); player:setBaseSpeed(260)
+    if aoSetCreatureLight then aoSetCreatureLight(player, 2, 207) end   -- faint warm lantern-on-the-belt so he reads in the dark
     player:setDirection(South)
     g_map.addThing(player, P(AO_WORLD.spawn.x, AO_WORLD.spawn.y), -1)
     g_map.setCentralPosition(P(AO_WORLD.spawn.x, AO_WORLD.spawn.y))
-    npc = Creature.create()
-    npc:setId(0x10000002)
-    npc:setName(AO_WORLD.npc.name)
-    npc:setOutfit({ type = AO_WORLD.npc.outfit })
-    npc:setDirection(South)
-    g_map.addThing(npc, P(AO_WORLD.npc.x, AO_WORLD.npc.y), -1)
+    for i, n in ipairs(AO_WORLD.npcs) do
+        local c = Creature.create()
+        c:setId(0x10000001 + i)
+        c:setName(n.name)
+        c:setOutfit({ type = n.outfit })
+        c:setDirection(South)
+        g_map.addThing(c, P(n.x, n.y), -1)
+        npcs[#npcs + 1] = c
+    end
     pds = {}
     setBack(1)
     mapw:followCreature(player)

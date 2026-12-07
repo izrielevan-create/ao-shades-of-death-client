@@ -703,7 +703,10 @@ LIGHT_ONLY = {}
 def head_light(x, y, inten, col):
     k = (inten, col)
     if k not in LIGHT_ONLY:
-        LIGHT_ONLY[k] = new_item('lamp light', [Image.new('RGBA', (64, 64))], 1, 1, A_(notMoveable=1, light=(inten, col)))
+        # one opaque pixel where the lantern glass is (the lamp sprite on the tile below covers it): the engine centres a
+        # light on its sprite's opaque box, so this puts the light exactly in the lantern head
+        dot = Image.new('RGBA', (64, 64)); dot.putpixel((32, 24), (255, 200, 110, 255))
+        LIGHT_ONLY[k] = new_item('lamp light', [dot], 1, 1, A_(notMoveable=1, light=(inten, col)))
     put(x, y, 7, LIGHT_ONLY[k]); lights_dbg.append(('head', x, y, (inten, col)))
 def street_lamp(x, y, im='lamp_amber', col='warm'):
     place('street lamp', P[im], *tilec(x, y, 0, 0), light=(2, LC[col]), anim=True)
@@ -751,7 +754,7 @@ place('barrel', P['barrel'], *tilec(8, 6)); place('crates', P['crates'], *tilec(
 # map edges and backyards: firs and bushes, all blocked
 for y in range(0, H):
     for x in (0, 1, 44, 45): put(x, y, 7, BLOCK)
-for (x, y) in [(1, 10), (1, 12), (44, 11), (44, 13), (45, 9)]:
+for (x, y) in [(45, 8), (0, 8)]:
     place('fir', P['fir'], *tilec(x, y, 0, 0), block=[(x, y)])
 for y in range(0, 3):
     for x in range(W): put(x, y, 7, BLOCK)
