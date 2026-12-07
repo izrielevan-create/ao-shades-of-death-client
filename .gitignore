@@ -344,3 +344,4 @@ CMakeUserPresets.json
 /otclient
 /ao-client
 *.log
+__pycache__/

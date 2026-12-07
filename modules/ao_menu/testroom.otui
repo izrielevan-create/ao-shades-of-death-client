@@ -11,30 +11,11 @@ UIWidget
     phantom: true
 
     UIWidget
-      id: plaza
-      size: 704 704
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.verticalCenter: parent.verticalCenter
-      margin-top: 0
-      image-source: /images/ao/sprites/plaza_x2
+      id: viewport
+      anchors.fill: parent
+      background-color: #0e121e
+      clipping: true
       phantom: true
-
-      UIWidget
-        id: shadow
-        size: 60 20
-        image-source: /images/ao/sprites/shadow_x2
-        anchors.top: parent.top
-        anchors.left: parent.left
-        phantom: true
-
-      UIWidget
-        id: hero
-        size: 128 128
-        image-source: /images/ao/sprites/strider_walk_x2
-        image-clip: 0 256 128 128
-        anchors.top: parent.top
-        anchors.left: parent.left
-        phantom: true
 
     AoTitleLabel
       id: heading

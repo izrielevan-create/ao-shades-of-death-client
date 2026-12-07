@@ -11,15 +11,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-# --- Ao material ramps (the Strider palette) + VFX-only extensions (ember, frost)
-OUT = [(12, 9, 16)]
+# --- locked Ao palette (tools/ao/palette/ao_palette.py)
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "palette"))
+from ao_palette import RAMPS as R, OUTLINE
+OUT = [OUTLINE]
 STEEL = [(20, 21, 27), (33, 34, 43), (48, 50, 62), (68, 71, 86), (94, 98, 114), (132, 136, 150)]
-GOLD = [(74, 48, 20), (118, 80, 30), (166, 118, 42), (212, 166, 66), (244, 210, 126)]
-LEATHER = [(40, 26, 18), (66, 44, 28), (98, 68, 42)]
-BONE = [(142, 130, 104), (196, 184, 152), (234, 224, 194)]
-RUNE = [(18, 72, 32), (42, 144, 52), (98, 232, 82), (196, 255, 156)]
-EMBER = [(58, 14, 16), (112, 26, 20), (172, 54, 24), (222, 104, 34)]          # VFX extension
-FROST = [(26, 40, 72), (44, 78, 130), (78, 128, 186), (138, 186, 226), (208, 234, 250)]  # VFX extension
+GOLD, LEATHER, BONE, RUNE, EMBER, FROST = R["gold"], R["leather"], R["bone"], R["rune"], R["ember"][:4], R["frost"]
 SETS = {
     "fire": OUT + STEEL[:5] + GOLD + LEATHER + EMBER + BONE[1:],
     "heal": OUT + STEEL[:3] + RUNE + BONE[1:],

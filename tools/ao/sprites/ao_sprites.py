@@ -35,16 +35,9 @@ PINNED = [(12, 9, 16), (96, 255, 80), (190, 255, 150), (60, 150, 50), (236, 200,
 # Hand-built material ramps for the Strider (dark steel, gold trim, bronze/leather, skin, hair, bone, rune green).
 # Hand ramps beat k-means for pixel art: every shade has a job, so shapes read as materials instead of mud.
 # (name, weight in the block vote: thin trim and runes get >1 so they survive the downscale, colors dark -> light)
-STRIDER_RAMPS = [
-    ("outline", 1.0, [(12, 9, 16)]),
-    ("steel", 1.0, [(20, 21, 27), (33, 34, 43), (48, 50, 62), (68, 71, 86), (94, 98, 114), (132, 136, 150)]),
-    ("gold", 1.5, [(74, 48, 20), (118, 80, 30), (166, 118, 42), (212, 166, 66), (244, 210, 126)]),
-    ("leather", 0.8, [(40, 26, 18), (66, 44, 28), (98, 68, 42)]),
-    ("skin", 1.45, [(96, 58, 42), (146, 92, 64), (192, 130, 94)]),
-    ("hair", 1.4, [(36, 24, 18), (64, 42, 26)]),
-    ("bone", 1.3, [(142, 130, 104), (196, 184, 152), (234, 224, 194)]),
-    ("rune", 1.8, [(18, 72, 32), (42, 144, 52), (98, 232, 82), (196, 255, 156)]),
-]
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "palette"))
+from ao_palette import STRIDER_RAMPS   # locked palette, tools/ao/palette
 DIR_OTC = ["N", "E", "S", "W"]    # OTClient xPattern order: North=0, East=1, South=2, West=3
 
 
