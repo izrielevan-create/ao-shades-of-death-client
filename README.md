@@ -21,6 +21,20 @@ optional auto-download of official Tibia assets is switched off.
 | **Character creator (Warden)** | **Your characters (after a client restart)** |
 | ![](screenshots/creator-warden.png) | ![](screenshots/character-list.png) |
 
+## Carlin phase 1 (progress)
+
+Carlin is the first town: a walled hill city above a misted sea, with the Obsidian Temple on the crown and Lord Death's Square below it. Phase 1 is the crown and the road to it. It runs in an **offline walkable preview** (ENTER WORLD in a local client, no server yet). All art is original and generated for this project; no Tibia/CipSoft sprites.
+
+| East road to the square (camera zoomed out) | Death's Square |
+|---|---|
+| ![](screenshots/carlin1/carlin-gate-road-to-square.png) | ![](screenshots/carlin1/carlin-deaths-square.png) |
+| **Obsidian Temple porch** | |
+| ![](screenshots/carlin1/carlin-temple-porch.png) | |
+
+What is in: the walled square with rounded corners, a three-tier violet dais and the Lord Death statue, braziers and lamps with coloured light pools, the Obsidian Temple (enterable, roof fades when you walk in), three walled gates, the Pilgrim Stair, and a locked depot shell. Day, dusk and night. Everything was checked with the OTS Creator map editor (validation clean, all four test walking routes found). The map is built by `tools/ao/carlin1/` and the output is in `data/things/ao_carlin/`.
+
+What is still rough: the temple wall is only one tile tall, the gate towers get only a modest upgrade, the wide night view is very dark, and the depot is an empty shell. Next up: character art, then Phase 2 (the depot and the shops).
+
 ## What works now
 
 | Screen | What it does |
