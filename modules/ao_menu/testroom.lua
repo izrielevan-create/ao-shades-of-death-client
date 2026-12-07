@@ -1,26 +1,34 @@
--- Ao: Shades of Death - Strider test room / night plaza (dev scaffold).
--- A scrolling plaza (tools/ao/tiles -> plaza_data.lua + data/images/ao/plaza) with the Strider fixed at screen
--- centre: 4-direction tile-step movement, the world scrolls around him. Hard-edged stepped colour light pools
--- (torches, lanterns, forge) sit under the props (strong) and over them (weak). No game files or server needed.
--- Reached from the character list: ENTER WORLD on a Strider.
+-- Ao: Shades of Death - Strider test room / night plaza v2 (dev scaffold).
+-- Pixel scale = screen scale (64 px tile). The ground, walls and buildings are one baked map; props and the Strider are
+-- y-sorted widgets; a baked light pass (ambient + stepped coloured lights, 6 desynced flicker frames) sits on top, then
+-- fog and a vignette. Strider stays at screen centre, 4-direction tile-step movement, world scrolls.
+-- Reached from the character list: ENTER WORLD on a Strider.  Keys: arrows/WASD walk, P autopilot tour, F/Space/H/V/G effects.
 
-local TILE = AO_PLAZA.tile              -- 64: 32px logical tile at 2x
-local STEP_MS = 330                     -- one tile; a gait cycle (8 frames) = two tiles
+local TILE = AO_PLAZA.tile
+local STEP_MS = 330
 local FRAME_MS = STEP_MS * 2 / AO_STRIDER.frames
 local CELL = AO_STRIDER.cell
-local FEET_PAD = AO_STRIDER.feet_pad or 0
+local FEET_Y = AO_STRIDER.feet_y
 
-local room, viewport, world, hero, shadow
+local room, viewport, world, hero, shadow, glow, overlay, fogA, fogB
 local tx, ty = AO_PLAZA.start[1], AO_PLAZA.start[2]
 local facing = 'S'
 local moving = nil
 local walkStart = nil
 local tickEvent = nil
 local fromScreen = nil
-local propWidgets = {}              -- { w, y, frames, off }
-local nBelow = 0                    -- base + strong pools
+local propWidgets = {}
+local nBelow = 0
 local lastHeroIndex = -1
 local lastFlick = -1
+local lastLight = -1
+local embers = {}
+local FLICK = { 0, 3, 1, 5, 2, 4 }
+local heroX, heroY = 0, 0
+local DIRV = { N = { 0, -1 }, S = { 0, 1 }, W = { -1, 0 }, E = { 1, 0 } }
+local effects = {}
+local prevKey = {}
+local tileFeet
 
 local function underIndex() return nBelow + 1 end
 
@@ -29,8 +37,8 @@ local function blockedAt(x, y)
     return AO_PLAZA.blocked[y + 1]:sub(x + 1, x + 1) == '1'
 end
 
-local function mkWidget(img, w, h, x, y)
-    local wd = g_ui.createWidget('UIWidget', world)
+local function mkWidget(parent, img, w, h, x, y)
+    local wd = g_ui.createWidget('UIWidget', parent)
     wd:setSize({ width = w, height = h })
     wd:setImageSource(img)
     wd:setPhantom(true)
@@ -42,52 +50,49 @@ end
 
 local function buildWorld()
     if world then world:destroy() end
+    embers = {}
     world = g_ui.createWidget('UIWidget', viewport)
     world:setSize({ width = AO_PLAZA.w * TILE, height = AO_PLAZA.h * TILE })
     world:setPhantom(true)
     world:addAnchor(AnchorTop, 'parent', AnchorTop)
     world:addAnchor(AnchorLeft, 'parent', AnchorLeft)
     propWidgets = {}
-    mkWidget('/images/ao/plaza/base_x2', AO_PLAZA.w * TILE, AO_PLAZA.h * TILE, 0, 0)
-    for _, l in ipairs(AO_PLAZA.lights) do                 -- strong pools: under props and hero
-        local pw, ph = AO_PLAZA.pools[l.kind][1], AO_PLAZA.pools[l.kind][2]
-        mkWidget('/images/ao/plaza/pool_' .. l.kind .. '_x2', pw, ph, l.x * TILE - pw / 2, l.y * TILE - ph / 2)
-    end
-    nBelow = 1 + #AO_PLAZA.lights
-    shadow = mkWidget('/images/ao/sprites/shadow_x2', 60, 20, 0, 0)
+    local W, H = AO_PLAZA.w * TILE, AO_PLAZA.h * TILE
+    mkWidget(world, '/images/ao/plaza2/base', W, H, 0, 0)
+    local fg = AO_PLAZA.forge
+    local forge = mkWidget(world, '/images/ao/plaza2/forge_strip', fg[3], fg[4], fg[1], fg[2])
+    forge:setImageClip(string.format('0 0 %d %d', fg[3], fg[4]))
+    table.insert(propWidgets, { w = forge, y = -1, frames = 3, pw = fg[3], ph = fg[4], off = 0, fixed = true })
+    nBelow = 2
+    glow = mkWidget(world, '/images/ao/plaza2/hero_glow', 200, 170, 0, 0)
+    shadow = mkWidget(world, '/images/ao/plaza2/hero_shadow', 56, 16, 0, 0)
     for i, p in ipairs(AO_PLAZA.props) do
-        local wd = mkWidget('/images/ao/plaza/' .. p.n .. '_x2', p.w, p.h, p.x * TILE - p.w / 2, p.y * TILE - p.h)
-        if p.frames > 1 then wd:setImageClip(string.format('0 0 %d %d', p.w, p.h)) end
-        table.insert(propWidgets, { w = wd, y = p.y, frames = p.frames, pw = p.w, ph = p.h, off = i })
+        local img = p.strip and ('/images/ao/plaza2/' .. p.n .. '_strip') or ('/images/ao/plaza2/' .. p.n)
+        local wd = mkWidget(world, img, p.strip and p.w * 3 or p.w, p.h, p.x * TILE - p.w / 2, p.y * TILE - p.h + 4)
+        if p.strip then wd:setImageClip(string.format('0 0 %d %d', p.w, p.h)) end
+        table.insert(propWidgets, { w = wd, y = p.y, frames = p.strip and 3 or 1, pw = p.w, ph = p.h, off = i })
     end
-    hero = mkWidget('/images/ao/sprites/strider_walk_x2', CELL, CELL, 0, 0)
+    hero = mkWidget(world, '/images/ao/sprites/strider_walk_x2', CELL, CELL, 0, 0)
     hero:setImageClip(string.format('0 %d %d %d', AO_STRIDER.rows.S * CELL, CELL, CELL))
-    mkWidget('/images/ao/plaza/night_x2', AO_PLAZA.w * TILE, AO_PLAZA.h * TILE, 0, 0)   -- night: dark layer with stepped holes at each light
-    for _, l in ipairs(AO_PLAZA.lights) do                 -- weak pools: faint wash over everything
-        local pw, ph = AO_PLAZA.pools[l.kind][1], AO_PLAZA.pools[l.kind][2]
-        local wd = mkWidget('/images/ao/plaza/pool_' .. l.kind .. '_x2', pw, ph, l.x * TILE - pw / 2, l.y * TILE - ph / 2)
-        wd:setOpacity(0.25)
+    overlay = mkWidget(world, '/images/ao/plaza2/night_0', W, H, 0, 0)
+    for i = 1, 14 do
+        local e = mkWidget(world, '/images/ao/plaza2/ember', 4, 4, 0, 0)
+        embers[i] = { w = e, born = -i * 170, life = 1500 + (i * 137) % 1100, x0 = 0, dx = 0 }
     end
-    lastHeroIndex = -1
+    lastHeroIndex = -1; lastLight = -1; lastFlick = -1
 end
-
-local heroX, heroY = 0, 0
 
 -- ---------------------------------------------------------------- VFX (Pixel VFX Codex sheets, see tools/ao/vfx)
 -- Keys: F fireball, Space slash, H heal, V shield, G burning ground. Sheets are x2 PNGs with a frame grid.
-local tileFeet
-local effects = {}                 -- active: { w, d, start, x, y, layer, follow, onEnd }
-local prevKey = {}
 local CAST_KEYS = { F = 'fireball', Space = 'slash', H = 'heal', V = 'shield', G = 'ground' }
-local FIREBALL_SPEED = 440         -- plaza pixels (2x) per second, about 7 tiles/s
-local DIRV = { N = { 0, -1 }, S = { 0, 1 }, W = { -1, 0 }, E = { 1, 0 } }
-local heroX, heroY = 0, 0          -- last feet position
+local FIREBALL_SPEED = 440         -- world pixels per second, about 7 tiles/s
+local VS = 0.72                    -- VFX sheets were drawn for the old, larger Strider; scaled to the new one
 
 local function spawnFx(key, x, y, opts)
     -- x, y: where the sheet's anchor lands in plaza pixels
     local d = AO_VFX[key]
     local w = g_ui.createWidget('UIWidget', world)
-    w:setSize({ width = d.cell[1], height = d.cell[2] })
+    w:setSize({ width = math.floor(d.cell[1] * VS), height = math.floor(d.cell[2] * VS) })
     w:setImageSource('/images/ao/vfx/' .. key .. '_x2')
     w:setImageClip(string.format('0 0 %d %d', d.cell[1], d.cell[2]))
     w:setPhantom(true)
@@ -108,8 +113,8 @@ local function drawFx(e, now)
     end
     local col, row = f % d.cols, math.floor(f / d.cols)
     e.w:setImageClip(string.format('%d %d %d %d', col * d.cell[1], row * d.cell[2], d.cell[1], d.cell[2]))
-    e.w:setMarginLeft(math.floor(e.x - d.anchor[1]))
-    e.w:setMarginTop(math.floor(e.y - d.anchor[2]))
+    e.w:setMarginLeft(math.floor(e.x - d.anchor[1] * VS))
+    e.w:setMarginTop(math.floor(e.y - d.anchor[2] * VS))
     return true
 end
 
@@ -142,7 +147,7 @@ local function cast(name)
     local dv = DIRV[facing]
     if name == 'fireball' then
         -- leaves the hand: chest height, a little out in front
-        local x0, y0 = px + dv[1] * 36, py - 46 + dv[2] * 20
+        local x0, y0 = px + dv[1] * 40, py - 56 + dv[2] * 20
         local e = spawnFx('fireball_fly_' .. facing, x0, y0, { kind = 'fireball', x0 = x0, y0 = y0, dx = dv[1], dy = dv[2] })
     elseif name == 'slash' then
         spawnFx('slash_' .. facing, px, py, { follow = true })
@@ -171,8 +176,14 @@ local KEYS = {
 local ORDER = { 'N', 'S', 'W', 'E' }
 local DELTA = { N = { 0, -1 }, S = { 0, 1 }, W = { -1, 0 }, E = { 1, 0 } }
 
--- dev autopilot (key P): walks a fixed tour of the plaza so a clip can be recorded without a human
-local DEMO = { { 'W', 5 }, { 'N', 9 }, { 'W', 8 }, { 'E', 23 }, { 'N', 1 }, { 'S', 10 }, { 'W', 9 } }
+local KEYS = {
+    N = { 'Up', 'W' }, S = { 'Down', 'S' }, W = { 'Left', 'A' }, E = { 'Right', 'D' },
+}
+local ORDER = { 'N', 'S', 'W', 'E' }
+local DELTA = { N = { 0, -1 }, S = { 0, 1 }, W = { -1, 0 }, E = { 1, 0 } }
+
+-- dev autopilot (key P): walks a fixed tour so a clip can be recorded without a human
+local DEMO = { { 'W', 7 }, { 'N', 13 }, { 'S', 1 }, { 'W', 4 }, { 'E', 4 }, { 'E', 18 }, { 'S', 12 }, { 'W', 11 } }
 local demoI, demoLeft, demoPrev = nil, 0, false
 local function demoDir()
     if not demoI then return nil end
@@ -202,34 +213,61 @@ tileFeet = function(x, y)
     return x * TILE + TILE / 2, y * TILE + 58
 end
 
-local function place(px, py, frame, now)
-    heroX, heroY = px, py
-    hero:setMarginLeft(math.floor(px - CELL / 2))
-    hero:setMarginTop(math.floor(py - CELL + FEET_PAD))
-    shadow:setMarginLeft(math.floor(px - 30))
-    shadow:setMarginTop(math.floor(py - 12))
-    local row = AO_STRIDER.rows[facing]
-    hero:setImageClip(string.format('%d %d %d %d', frame * CELL, row * CELL, CELL, CELL))
-    -- camera: hero stays at the centre of the viewport, the world scrolls
-    local vw, vh = viewport:getWidth(), viewport:getHeight()
-    world:setMarginLeft(math.floor(vw / 2 - px))
-    world:setMarginTop(math.floor(vh / 2 - (py - 40)))
-    -- y-sort hero among props (props are children after base + strong pools + shadow)
-    local before = 0
-    for _, p in ipairs(propWidgets) do if p.y * TILE <= py then before = before + 1 end end
-    local idx = nBelow + 1 + before + 1
-    if idx ~= lastHeroIndex then world:moveChildToIndex(hero, idx); lastHeroIndex = idx end
-    -- torch / lantern flicker
-    local f = math.floor(now / 140)
-    if f ~= lastFlick then
-        lastFlick = f
+local function updateAtmosphere(now)
+    local f = math.floor(now / 110)
+    if f ~= lastLight then
+        lastLight = f
+        overlay:setImageSource('/images/ao/plaza2/night_' .. FLICK[(f % 6) + 1])
+    end
+    local ff = math.floor(now / 140)
+    if ff ~= lastFlick then
+        lastFlick = ff
         for _, p in ipairs(propWidgets) do
             if p.frames > 1 then
-                local k = (f + p.off) % p.frames
+                local k = (ff + p.off) % p.frames
                 p.w:setImageClip(string.format('%d 0 %d %d', k * p.pw, p.pw, p.ph))
             end
         end
     end
+    glow:setOpacity(0.78 + 0.22 * math.sin(now / 260))
+    -- forge embers
+    local mx, my = AO_PLAZA.mouth[1], AO_PLAZA.mouth[2]
+    for i, e in ipairs(embers) do
+        local age = now - e.born
+        if age > e.life then
+            e.born = now; e.life = 1300 + math.random(0, 1200); e.x0 = mx + math.random(-34, 34); e.dx = math.random(-22, 22); age = 0
+        end
+        if age >= 0 then
+            local t = age / e.life
+            e.w:setMarginLeft(math.floor(e.x0 + e.dx * t + 6 * math.sin(age / 190 + i)))
+            e.w:setMarginTop(math.floor(my - 130 * t))
+            e.w:setOpacity(math.max(0, 1 - t * t))
+            e.w:setVisible(true)
+        else
+            e.w:setVisible(false)
+        end
+    end
+    -- drifting fog (screen space), two copies wrap
+    local off = (now / 80) % 1280
+    fogA:setMarginLeft(math.floor(-off)); fogB:setMarginLeft(math.floor(1280 - off))
+end
+
+local function place(px, py, frame, now)
+    heroX, heroY = px, py
+    hero:setMarginLeft(math.floor(px - CELL / 2))
+    hero:setMarginTop(math.floor(py - FEET_Y))
+    shadow:setMarginLeft(math.floor(px - 28)); shadow:setMarginTop(math.floor(py - 10))
+    glow:setMarginLeft(math.floor(px - 100)); glow:setMarginTop(math.floor(py - 95))
+    local row = AO_STRIDER.rows[facing]
+    hero:setImageClip(string.format('%d %d %d %d', frame * CELL, row * CELL, CELL, CELL))
+    local vw, vh = viewport:getWidth(), viewport:getHeight()
+    world:setMarginLeft(math.floor(vw / 2 - px))
+    world:setMarginTop(math.floor(vh / 2 - (py - 40)))
+    local before = 0
+    for _, p in ipairs(propWidgets) do if not p.fixed and p.y * TILE <= py then before = before + 1 end end
+    local idx = nBelow + 2 + before + 1          -- base, forge, glow, shadow, props..., hero
+    if idx ~= lastHeroIndex then world:moveChildToIndex(hero, idx); lastHeroIndex = idx end
+    updateAtmosphere(now)
 end
 
 local function tryStep(d, now)
@@ -252,7 +290,7 @@ local function tick()
             local nextStart = moving.start + STEP_MS
             moving = nil
             local d = readDirection()
-            if d then tryStep(d, nextStart) end            -- chained step: no idle blink
+            if d then tryStep(d, nextStart) end
         end
     else
         local d = readDirection()
@@ -271,7 +309,7 @@ local function tick()
     else
         walkStart = nil
         px, py = tileFeet(tx, ty)
-        place(px, py, 0, now)                              -- idle = first frame
+        place(px, py, 0, now)
     end
     pollCasts()
     tickFx(now)
@@ -281,8 +319,10 @@ function initTestRoom()
     room = g_ui.displayUI('testroom')
     room:hide()
     viewport = room:getChildById('content'):getChildById('viewport')
+    local content = room:getChildById('content')
+    fogA = content:getChildById('fogA'); fogB = content:getChildById('fogB')
     buildWorld()
-    room:getChildById('content'):getChildById('hint'):setText('Arrow keys or WASD to walk.   F fireball   Space slash   H heal\nV shield   G burning ground   Esc to go back.   P autopilot tour.')
+    content:getChildById('hint'):setText('Arrow keys or WASD to walk.   F fireball   Space slash   H heal\nV shield   G burning ground   P autopilot tour   Esc to go back.')
     attachHoverGlowsIn(room)
 end
 

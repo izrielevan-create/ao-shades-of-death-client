@@ -17,6 +17,28 @@ UIWidget
       clipping: true
       phantom: true
 
+    UIWidget
+      id: fogA
+      size: 1280 720
+      image-source: /images/ao/plaza2/fog
+      phantom: true
+      anchors.top: parent.top
+      anchors.left: parent.left
+
+    UIWidget
+      id: fogB
+      size: 1280 720
+      image-source: /images/ao/plaza2/fog
+      phantom: true
+      anchors.top: parent.top
+      anchors.left: parent.left
+
+    UIWidget
+      id: vignette
+      anchors.fill: parent
+      image-source: /images/ao/plaza2/vignette
+      phantom: true
+
     AoTitleLabel
       id: heading
       text: TEST ROOM
